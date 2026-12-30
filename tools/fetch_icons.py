@@ -12,7 +12,7 @@ from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
 
 
-CATALOGUE = "https://riftwii.com/apps/apps.json"
+CATALOGUE = "https://riftwii.com/store/apps.json"
 HOSTS = {"riftwii.com", "riftwii.github.io"}
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -34,7 +34,7 @@ def icon_filename(app_id):
 
 def fetch_icon(app, cache):
     icon = urlsplit(app["icon"])
-    if icon.scheme != "https" or icon.netloc not in HOSTS or not icon.path.startswith("/apps/icons/"):
+    if icon.scheme != "https" or icon.netloc not in HOSTS or not icon.path.startswith("/store/icons/"):
         raise ValueError(f"Unexpected icon URL for {app['id']}")
     path = cache / icon_filename(app["id"])
     if path.is_file():

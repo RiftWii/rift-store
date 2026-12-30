@@ -14,7 +14,9 @@ def px(points):
     return tuple(round(value * SCALE) for value in points)
 
 
-def brand_image(font_path):
+def brand_image(font_path, *, light=False):
+    """The wordmark is dark for a light screen, or with `light` the other way round."""
+    rift, store, underline = ("#f5faff", "#8feaff", "#3b9fd8") if light else ("#18394e", "#087daa", "#6ccee7")
     image = Image.new("RGBA", (WIDTH * SCALE, HEIGHT * SCALE))
     painter = ImageDraw.Draw(image)
 
@@ -43,12 +45,12 @@ def brand_image(font_path):
     letters = ImageDraw.Draw(wordmark)
     primary = ImageFont.truetype(font_path, 43 * SCALE)
     secondary = ImageFont.truetype(font_path, 30 * SCALE)
-    letters.text(px((0, 44)), "RIFT", font=primary, fill="#18394e", anchor="ls")
+    letters.text(px((0, 44)), "RIFT", font=primary, fill=rift, anchor="ls")
     store_x = 137
     for letter in "STORE":
-        letters.text(px((store_x, 44)), letter, font=secondary, fill="#087daa", anchor="ls")
+        letters.text(px((store_x, 44)), letter, font=secondary, fill=store, anchor="ls")
         store_x += secondary.getlength(letter) / SCALE + 1.2
-    letters.line([px((139, 50)), px((store_x - 2, 50))], fill="#6ccee7", width=2 * SCALE)
+    letters.line([px((139, 50)), px((store_x - 2, 50))], fill=underline, width=2 * SCALE)
     wordmark = wordmark.transform(wordmark.size, Image.Transform.AFFINE, (1, .11, -6 * SCALE, 0, 1, 0),
                                   resample=Image.Resampling.BICUBIC)
     image.alpha_composite(wordmark, px((64, 1)))

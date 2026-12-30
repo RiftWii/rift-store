@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "draw.h"
 #include "live.h"
+#include "look.h"
 #include "sound.h"
 #include "store.h"
 #include "system_exit.h"
@@ -20,7 +21,8 @@ enum { SHUTDOWN_FADE_MS = 420, HINT_TOP = 430, HINT_HEIGHT = 34, HINT_GAP = 8,
 enum { INPUT_UP = 1, INPUT_DOWN = 2, INPUT_LEFT = 4, INPUT_RIGHT = 8,
        INPUT_A = 16, INPUT_B = 32, INPUT_PLUS = 64, INPUT_MINUS = 128, INPUT_HOME = 256,
        INPUT_ONE = 512, INPUT_TWO = 1024 };
-enum { PREF_EFFECTS = 1, PREF_MUSIC = 2, PREF_LOW_MOTION = 4, PREF_GAMECUBE = 8 };
+enum { PREF_EFFECTS = 1, PREF_MUSIC = 2, PREF_LOW_MOTION = 4, PREF_GAMECUBE = 8,
+       PREF_LIGHT_LOOK = 16 };
 typedef enum { HOME, LIST, DETAILS, SEARCH, SETTINGS, SOURCE, DOWNLOADS } Screen;
 typedef enum { BY_CATEGORY, MY_APPS, SEARCH_RESULTS } ListMode;
 typedef enum { NONE, REPLACE, WII_ONLY, REMOVE, ERASE_DATA, UPDATE_ALL } Confirmation;
@@ -45,9 +47,6 @@ static const Category categories[] = {
 };
 enum { MORE_CATEGORY = sizeof(categories) / sizeof(*categories) - 1 };
 
-static const u32 ink = 0x192f3dff;
-static const u32 sub = 0x3b5260ff;
-static const u32 focus = 0x159dcfff;
 static const u32 white = 0xffffffff;
 
 typedef struct {
@@ -63,6 +62,7 @@ typedef struct {
     Confirmation confirmation;
     bool confirm_choice;
     bool updates_only, vWii, queued, retry;
+    bool controllers_known; // the list says which controllers its apps work with
     unsigned generation, frame, keyboard, settings, matches, job_app, search_resume;
     unsigned queue_at, queue_count;
     u16 queue[APP_LIMIT];
@@ -113,13 +113,13 @@ static void TileLabel(const char *text, float x, float baseline, float size, flo
         }
         if (split) {
             first[split - text] = '\0';
-            Center(first, x, baseline - 9, size, limit, ink);
+            Center(first, x, baseline - 9, size, limit, look->ink);
             while (*split == ' ') ++split;
-            Center(split, x, baseline + 9, size, limit, ink);
+            Center(split, x, baseline + 9, size, limit, look->ink);
             return;
         }
     }
-    Center(text, x, baseline, size, limit, ink);
+    Center(text, x, baseline, size, limit, look->ink);
 }
 
 static void Right(const char *text, float right, float baseline, float size, u32 color) {
@@ -138,9 +138,33 @@ static float AnimationRemaining(u32 now, u32 started, unsigned duration) {
     return remaining * remaining;
 }
 
-static void DrawBackdrop(u32 now) {
+// A panel or a gradient in one of the look's blends.
+static void Fill(float x, float y, float width, float height, float radius, Blend blend) {
+    Panel(x, y, width, height, radius, blend.top, blend.bottom);
+}
+
+// The RiftWii theme: its sky, with a navy band and a light line above and below.
+static void DrawSkyBackdrop(bool home, float drift) {
+    static const u32 band = 0x081430d8;
+    static const u32 line = 0x8feaffff;
+    const float header = 104;
+    const float footer = 430;
+    // Most screens have text straight on the sky, so theirs is darker.
+    Sky(home ? 0xe0e0e0ff : 0x9c9c9cff);
+    // The header's band starts above the screen, so that only its lower edge shows.
+    Wave(-20, 4, header + 20, 2.4f + drift, band, band);
+    Wave(header, 4, 2, 2.4f + drift, line, line);
+    Wave(footer, 9, 76, 0.5f, band, band);
+    Wave(footer, 9, 2, 0.5f, line, line);
+}
+
+static void DrawBackdrop(u32 now, bool home) {
     const float width = ScreenWidth();
     const float drift = sinf((now % 9000) * (6.2831853f / 9000)) * .18f;
+    if (look->sky) {
+        DrawSkyBackdrop(home, drift);
+        return;
+    }
     Gradient(0, 0, width, 480, 0xfcfefeff, 0xe4f0f5ff);
     Wave(81, 9, 28, 2.5f + drift, 0xf7ffffff, 0xcbeaf4ff);
     Wave(78, 13, 20, 2.2f + drift, 0xe5f8fcff, 0xa9e0f1ff);
@@ -152,13 +176,13 @@ static void DrawBackdrop(u32 now) {
 static void DrawHeader(void) {
     const float width = ScreenWidth();
     Brand(32, 18);
-    Text("Wii homebrew", 96, 85, 17, 165, sub);
-    Panel(width - 193, 33, 161, 32, 16, 0x9bbfceff, 0x81a8baff);
-    Panel(width - 191, 35, 157, 28, 14, white, 0xe4f4faff);
+    Text("Wii homebrew", 96, 85, 17, 165, look->sub);
+    Fill(width - 193, 33, 161, 32, 16, look->pill_edge);
+    Fill(width - 191, 35, 157, 28, 14, look->pill);
     const char *status = LiveCatalogueState() == CATALOGUE_LOADING ? "Connecting…" :
                          LiveCatalogueState() == CATALOGUE_FAILED ? "Unavailable" :
                          LiveOffline() ? "Offline catalogue" : "Online catalogue";
-    Center(status, width - 112.5f, 55, 17, 149, sub);
+    Center(status, width - 112.5f, 55, 17, 149, look->sub);
 }
 
 static float HintWidth(const char *button, const char *label) {
@@ -169,24 +193,24 @@ static float Hint(float x, const char *button, const char *label) {
     const float key_width = TextWidth(button, HINT_KEY_SIZE) + 18;
     const float width = HintWidth(button, label);
     const float key_x = x + 6;
-    Panel(x, HINT_TOP + 2, width, HINT_HEIGHT, 17, 0x7899a842, 0x7899a842);
-    Panel(x, HINT_TOP, width, HINT_HEIGHT, 17, 0x90b4c3ff, 0x739babff);
-    Panel(x + 2, HINT_TOP + 2, width - 4, HINT_HEIGHT - 4, 15, white, 0xe3f2f7ff);
-    Panel(key_x, HINT_TOP + 5, key_width, 24, 12, 0xa7dfefff, 0x81c8dfff);
-    Center(button, key_x + key_width / 2, HINT_TOP + 23, HINT_KEY_SIZE, key_width - 5, ink);
-    Text(label, key_x + key_width + 6, HINT_TOP + 23, HINT_LABEL_SIZE, width - key_width - 15, ink);
+    Panel(x, HINT_TOP + 2, width, HINT_HEIGHT, 17, look->shadow, look->shadow);
+    Fill(x, HINT_TOP, width, HINT_HEIGHT, 17, look->pill_edge);
+    Fill(x + 2, HINT_TOP + 2, width - 4, HINT_HEIGHT - 4, 15, look->pill);
+    Fill(key_x, HINT_TOP + 5, key_width, 24, 12, look->key);
+    Center(button, key_x + key_width / 2, HINT_TOP + 23, HINT_KEY_SIZE, key_width - 5, look->key_ink);
+    Text(label, key_x + key_width + 6, HINT_TOP + 23, HINT_LABEL_SIZE, width - key_width - 15, look->ink);
     return x + width + HINT_GAP;
 }
 
 static void Card(float x, float y, float width, float height, bool selected, float pulse) {
     if (selected) {
         const float glow = 2 + 2 * pulse;
-        Panel(x - glow, y - glow, width + 2 * glow, height + 2 * glow, 14 + glow, 0xa3ecfcff, 0xc9f2fcff);
+        Fill(x - glow, y - glow, width + 2 * glow, height + 2 * glow, 14 + glow, look->glow);
     }
-    Panel(x, y + 3, width, height, 14, 0x7b98a847, 0x7b98a847);
-    Panel(x, y, width, height, 14, selected ? 0x41c2e9ff : 0x9bb7c4ff, selected ? focus : 0x89a8b7ff);
+    Panel(x, y + 3, width, height, 14, look->shadow, look->shadow);
+    Fill(x, y, width, height, 14, selected ? look->card_on_edge : look->card_edge);
     const float rim = selected ? 3 : 2;
-    Panel(x + rim, y + rim, width - rim * 2, height - rim * 2, 14 - rim, white, selected ? 0xdaf4fcff : 0xe8f3f7ff);
+    Fill(x + rim, y + rim, width - rim * 2, height - rim * 2, 14 - rim, selected ? look->card_on : look->card);
 }
 
 static float HomeTileWidth(void) { return (ScreenWidth() - SAFE * 2 - 30) / (float)HOME_COLUMNS; }
@@ -195,21 +219,21 @@ static float HomeTileHeight(const Store *store) { return store->visible_count > 
 static void DrawHome(const Store *store) {
     char count[32];
     Count(count, sizeof(count), LiveCount());
-    Text("Categories", SAFE, 139, 26, 270, ink);
-    Right(count, ScreenWidth() - SAFE, 138, 18, sub);
+    Text("Categories", SAFE, 139, 26, 270, look->ink);
+    Right(count, ScreenWidth() - SAFE, 138, 18, look->sub);
     const CatalogueState state = LiveCatalogueState();
     if (state != CATALOGUE_READY || !store->visible_count) {
         const float center = ScreenWidth() / 2.0f;
         Card(SAFE, 155, ScreenWidth() - SAFE * 2, 245, false, 0);
         if (state == CATALOGUE_LOADING) {
             LoadingRing(center, 240, 21, store->now);
-            Center("Getting the catalogue…", center, 302, 22, ScreenWidth() - 100, ink);
+            Center("Getting the catalogue…", center, 302, 22, ScreenWidth() - 100, look->ink);
         } else if (state == CATALOGUE_FAILED) {
-            Center("The catalogue could not be loaded.", center, 213, 22, ScreenWidth() - 100, ink);
-            Paragraph(LiveCatalogueError(), SAFE + 22, 248, 18, ScreenWidth() - SAFE * 2 - 44, 3, sub);
+            Center("The catalogue could not be loaded.", center, 213, 22, ScreenWidth() - 100, look->ink);
+            Paragraph(LiveCatalogueError(), SAFE + 22, 248, 18, ScreenWidth() - SAFE * 2 - 44, 3, look->sub);
             Hint(SAFE + 6, "A", "Retry");
         } else {
-            Center("No apps match your controller filter.", center, 256, 21, ScreenWidth() - 100, ink);
+            Center("No apps match your controller filter.", center, 256, 21, ScreenWidth() - 100, look->ink);
         }
         Hint(ScreenWidth() - SAFE - HintWidth("2", "Settings"), "2", "Settings");
         return;
@@ -227,12 +251,12 @@ static void DrawHome(const Store *store) {
         if (height < 60) {
             CategoryIcon(category, x + 9, y + 10, 38);
             TileLabel(categories[category].name, x + (width + 42) / 2, y + 26, 16, width - 55);
-            Right(count, x + width - 11, y + 51, 16, sub);
+            Right(count, x + width - 11, y + 51, 16, look->sub);
         } else {
             const float badge = 38;
             CategoryIcon(category, x + (width - badge) / 2, y + 5, badge);
             TileLabel(categories[category].name, x + width / 2, y + 66, 18, width - 16);
-            Right(count, x + width - 11, y + 24, 16, sub);
+            Right(count, x + width - 11, y + 24, 16, look->sub);
         }
     }
     float x = Hint(SAFE + 6, "A", "Open category");
@@ -302,8 +326,8 @@ static void Banner(const Store *store, unsigned index, float x, float y, float w
     const float height = width * 3 / 8;
     const float inner_width = width - 2 * BORDER;
     const float inner_height = height - 2 * BORDER;
-    Panel(x, y, width, height, RADIUS, 0xa2becaff, 0xa2becaff);
-    Panel(x + BORDER, y + BORDER, inner_width, inner_height, RADIUS - BORDER, 0xe4edf0ff, 0xf6fcfdff);
+    Fill(x, y, width, height, RADIUS, look->banner_edge);
+    Fill(x + BORDER, y + BORDER, inner_width, inner_height, RADIUS - BORDER, look->banner);
     const App app = AppAt(index);
     if (app.icon) {
         AppIcon(app.icon, x + BORDER, y + BORDER, inner_width, inner_height, RADIUS - BORDER);
@@ -327,19 +351,18 @@ static void PageArrow(const Store *store, bool forward, bool available) {
     const float x = PageArrowX(forward);
     const float y = PAGE_ARROW_TOP;
     const bool hovered = available && store->cursor != BUTTON_FOCUS && OverPageArrow(store, forward);
-    if (hovered) Panel(x - 2, y - 2, PAGE_ARROW_WIDTH + 4, PAGE_ARROW_HEIGHT + 4, 15, 0x8ee1f8ff, 0xc9f2fcff);
-    Panel(x, y + 2, PAGE_ARROW_WIDTH, PAGE_ARROW_HEIGHT, 13, 0x7b98a847, 0x7b98a847);
-    Panel(x, y, PAGE_ARROW_WIDTH, PAGE_ARROW_HEIGHT, 13, available ? 0x6bcce9ff : 0xc2d7dfff,
-          available ? 0x1698c7ff : 0xa8c3ceff);
-    Panel(x + 1, y + 1, PAGE_ARROW_WIDTH - 2, PAGE_ARROW_HEIGHT - 2, 12, white,
-          hovered ? 0xb6ebfbff : available ? 0xd3f2fbff : 0xe6f1f5ff);
+    if (hovered) Fill(x - 2, y - 2, PAGE_ARROW_WIDTH + 4, PAGE_ARROW_HEIGHT + 4, 15, look->page_glow);
+    Panel(x, y + 2, PAGE_ARROW_WIDTH, PAGE_ARROW_HEIGHT, 13, look->shadow, look->shadow);
+    Fill(x, y, PAGE_ARROW_WIDTH, PAGE_ARROW_HEIGHT, 13, available ? look->page_edge : look->page_off_edge);
+    Fill(x + 1, y + 1, PAGE_ARROW_WIDTH - 2, PAGE_ARROW_HEIGHT - 2, 12,
+         hovered ? look->page_on : available ? look->page : look->page_off);
     const float center_x = x + PAGE_ARROW_WIDTH / 2.0f;
     const float center_y = y + PAGE_ARROW_HEIGHT / 2.0f;
     const float direction = forward ? 1 : -1;
     const float point_x = center_x + direction * 11;
     const float back_x = center_x - direction * 8;
-    const u32 arrow = available ? 0x079dceff : 0x9cbfcdff;
-    const u32 edge = available ? 0x066a93ff : 0x81a7b8ff;
+    const u32 arrow = available ? look->arrow : look->arrow_off;
+    const u32 edge = available ? look->arrow_edge : look->arrow_off_edge;
     Triangle(point_x + direction, center_y, back_x - direction, center_y - 15, back_x - direction, center_y + 15, edge);
     Triangle(point_x - direction, center_y, back_x, center_y - 13, back_x, center_y + 13, arrow);
 }
@@ -348,10 +371,10 @@ static void DrawList(const Store *store) {
     const Category *category = &categories[store->visible_categories[store->home_cursor]];
     const char *title = store->list_mode == SEARCH_RESULTS ? "Search results" : store->list_mode == MY_APPS ?
                         (store->updates_only ? "Updates" : "My Apps") : category->name;
-    Text(title, SAFE, 139, 26, 280, ink);
+    Text(title, SAFE, 139, 26, 280, look->ink);
     char count[40];
     Count(count, sizeof(count), store->list_count);
-    Right(count, ScreenWidth() - SAFE, 138, 18, sub);
+    Right(count, ScreenWidth() - SAFE, 138, 18, look->sub);
     const AppGrid grid = GridLayout(store->list_count);
     const unsigned first = store->list_cursor / grid.per_page * grid.per_page;
     const float pulse = store->preferences & PREF_LOW_MOTION ? 0 :
@@ -360,8 +383,8 @@ static void DrawList(const Store *store) {
         Card(SAFE, 155, ScreenWidth() - SAFE * 2, 130, false, 0);
         const char *empty = store->list_mode == SEARCH_RESULTS ? "No apps match your search." :
                             store->updates_only ? "No updates available." : "No apps in My Apps.";
-        Text(empty, SAFE + 18, 206, 22, 480, ink);
-        Text(store->list_mode == SEARCH_RESULTS ? store->query : "Press B to go back.", SAFE + 18, 234, 18, 500, sub);
+        Text(empty, SAFE + 18, 206, 22, 480, look->ink);
+        Text(store->list_mode == SEARCH_RESULTS ? store->query : "Press B to go back.", SAFE + 18, 234, 18, 500, look->sub);
     }
     for (unsigned slot = 0; slot < grid.per_page && first + slot < store->list_count; ++slot) {
         const unsigned app = store->list[first + slot];
@@ -380,12 +403,12 @@ static void DrawList(const Store *store) {
         const char *state = AppStateLabel(index);
         if (*state) snprintf(count, sizeof(count), "%s", state);
         else snprintf(count, sizeof(count), "%s", app.author);
-        Text(count, SAFE + 3, 397, 18, description_width, ink);
-        Text(app.description, SAFE + 3, 419, 18, description_width, sub);
+        Text(count, SAFE + 3, 397, 18, description_width, look->ink);
+        Text(app.description, SAFE + 3, 419, 18, description_width, look->sub);
         if (has_pages) {
             snprintf(count, sizeof(count), "Page %u / %u", first / grid.per_page + 1,
                      (store->list_count + grid.per_page - 1) / grid.per_page);
-            Right(count, ScreenWidth() - SAFE, 419, 18, sub);
+            Right(count, ScreenWidth() - SAFE, 419, 18, look->sub);
             PageArrow(store, false, first > 0);
             PageArrow(store, true, first + grid.per_page < store->list_count);
         }
@@ -401,14 +424,14 @@ static void DrawList(const Store *store) {
 }
 
 static void Fact(const char *name, const char *value, float x, float y, float width) {
-    Text(name, x, y, 16, width, sub);
-    Text(value, x, y + 22, 18, width, ink);
+    Text(name, x, y, 16, width, look->sub);
+    Text(value, x, y + 22, 18, width, look->ink);
 }
 
 static void ActionButton(const char *text, float x, float width, bool active) {
-    Panel(x, 361, width, 38, 19, active ? 0x68cbe8ff : 0xaec8d3ff, active ? 0x058ab4ff : 0x8aabb7ff);
-    Panel(x + 2, 363, width - 4, 34, 17, white, active ? 0xbceeffff : 0xeaf2f6ff);
-    Center(text, x + width / 2, 387, 19, width - 12, ink);
+    Fill(x, 361, width, 38, 19, active ? look->action_edge : look->button_edge);
+    Fill(x + 2, 363, width - 4, 34, 17, active ? look->action : look->button);
+    Center(text, x + width / 2, 387, 19, width - 12, look->ink);
 }
 
 static void DrawInstallProgress(const Store *store, float x, float width) {
@@ -430,32 +453,32 @@ static void DrawInstallProgress(const Store *store, float x, float width) {
 
     const float left = x + 17;
     const float inner_width = width - 34;
-    Panel(x, 264, width, 96, 11, 0x9cbecbff, 0x9cbecbff);
-    Panel(x + 2, 266, width - 4, 92, 9, 0xf9fdffff, 0xeaf7fcff);
+    Fill(x, 264, width, 96, 11, look->install_edge);
+    Fill(x + 2, 266, width - 4, 92, 9, look->install);
     const bool connecting = stage == LIVE_DOWNLOAD && !progress.done;
     Text(connecting ? "Connecting…" : stages[stage], left, 292, 21,
-         inner_width - (connecting ? 0 : TextWidth(progress_label, 18) + 14), ink);
-    if (!connecting) Right(progress_label, left + inner_width, 292, 18, 0x076682ff);
+         inner_width - (connecting ? 0 : TextWidth(progress_label, 18) + 14), look->ink);
+    if (!connecting) Right(progress_label, left + inner_width, 292, 18, look->value);
 
-    Panel(left, 302, inner_width, 14, 7, 0xb3ccd8ff, 0xd7e9f0ff);
+    Fill(left, 302, inner_width, 14, 7, look->track);
     if (connecting) {
         const float travel = inner_width - 58;
         const float offset = store->preferences & PREF_LOW_MOTION ? travel / 2 :
                              travel * (0.5f - cosf((store->now % 1200) * (6.2831853f / 1200)) / 2);
-        Panel(left + 1 + offset, 303, 56, 12, 6, 0x46bbdeff, 0x0786b0ff);
+        Fill(left + 1 + offset, 303, 56, 12, 6, look->bar);
     } else if (percentage) {
         const float filled = (inner_width - 2) * (percentage > 100 ? 100 : percentage) / 100;
-        Panel(left + 1, 303, filled, 12, filled < 12 ? filled / 2 : 6, 0x46bbdeff, 0x0786b0ff);
+        Fill(left + 1, 303, filled, 12, filled < 12 ? filled / 2 : 6, look->bar);
     }
 
     for (unsigned step = 0; step < 4; ++step) {
         const float label_width = TextWidth(steps[step], 17);
         const float center = left + (step + .5f) * inner_width / 4;
         const float dot = center - (label_width + 18) / 2;
-        const u32 mark = step <= stage ? 0x087998ff : 0x87a8b6ff;
+        const u32 mark = step <= stage ? look->mark : look->mark_dim;
         Panel(dot, 334, 10, 10, 5, mark, mark);
-        if (step == stage) Panel(dot + 3, 337, 4, 4, 2, white, white);
-        Text(steps[step], dot + 18, 346, 17, label_width + 1, step == stage ? ink : sub);
+        if (step == stage) Panel(dot + 3, 337, 4, 4, 2, look->mark_core, look->mark_core);
+        Text(steps[step], dot + 18, 346, 17, label_width + 1, step == stage ? look->ink : look->sub);
     }
 }
 
@@ -470,24 +493,24 @@ static void DrawDetails(const Store *store) {
     if (LiveIconLoading(store->app)) LoadingRing(SAFE + 153, 175, 7, store->now);
     const float header_x = SAFE + 156;
     const float header_width = width - 173;
-    Text(categories[category].name, header_x, 150, 18, header_width, sub);
-    Text(app->name, header_x, 182, 32, header_width, ink);
+    Text(categories[category].name, header_x, 150, 18, header_width, look->sub);
+    Text(app->name, header_x, 182, 32, header_width, look->ink);
     char line[144];
     snprintf(line, sizeof(line), "%s%s%s", app->author, app->author[0] && app->version[0] ? " · " : "", app->version);
-    Text(line, header_x, 205, 18, header_width, sub);
-    Paragraph(app->description, SAFE + 17, 232, 18, width - 34, 2, ink);
+    Text(line, header_x, 205, 18, header_width, look->sub);
+    Paragraph(app->description, SAFE + 17, 232, 18, width - 34, 2, look->ink);
     if (active) {
         if (store->job == INSTALLING) {
             DrawInstallProgress(store, SAFE + 17, width - 34);
             if (LiveProgress().stage < LIVE_COMMIT) Hint(SAFE + 6, "B", "Cancel");
         } else {
             LoadingRing(ScreenWidth() / 2, 294, 16, store->now);
-            Center("Removing files…", ScreenWidth() / 2, 342, 20, width - 40, ink);
+            Center("Removing files…", ScreenWidth() / 2, 342, 20, width - 40, look->ink);
         }
         Hint(ScreenWidth() - SAFE - HintWidth("2", "Downloads"), "2", "Downloads");
         return;
     }
-    Box(SAFE + 17, 263, width - 34, 2, 0x9abbc8ff);
+    Box(SAFE + 17, 263, width - 34, 2, look->divider);
 
     static const char *const platform_names[] = {"Wii", "vWii", "Wii mini"};
     static const char *const pad_names[] = {"Wii Remote", "Nunchuk", "Classic", "GameCube", "USB keyboard"};
@@ -495,27 +518,27 @@ static void DrawDetails(const Store *store) {
     const float middle = left + (width - 34) * .31f;
     const float right = left + (width - 34) * .82f;
     Fact("CONSOLES", MaskLabel(line, sizeof(line), app->platforms, platform_names, 3), left, 282, middle - left - 10);
-    Text("CONTROLLERS", middle, 282, 16, right - middle - 10, sub);
-    Paragraph(MaskLabel(line, sizeof(line), app->controllers, pad_names, 5), middle, 304, 18, right - middle - 10, 2, ink);
+    Text("CONTROLLERS", middle, 282, 16, right - middle - 10, look->sub);
+    Paragraph(MaskLabel(line, sizeof(line), app->controllers, pad_names, 5), middle, 304, 18, right - middle - 10, 2, look->ink);
     if (app->bytes >= 1048576) snprintf(line, sizeof(line), "%.1f MiB", app->bytes / 1048576.0);
     else snprintf(line, sizeof(line), "%u KiB", (app->bytes + 1023) / 1024);
     Fact("DOWNLOAD", app->bytes ? line : "Unknown", right, 282, ScreenWidth() - SAFE - right - 10);
     if (app->license[0] || app->released[0]) {
         snprintf(line, sizeof(line), "%s%s%s%s", app->license[0] ? "License · " : "", app->license,
                  app->license[0] && app->released[0] ? "   ·   " : "", app->released);
-        Text(line, left, 346, 16, width - 34, sub);
+        Text(line, left, 346, 16, width - 34, look->sub);
     }
 
     const char *action = PrimaryAction(store->app);
     if (*action) ActionButton(action, SAFE, 145, true);
-    else Text("Get on a PC", SAFE, 387, 20, 145, ink);
+    else Text("Get on a PC", SAFE, 387, 20, 145, look->ink);
     if (CanRemove(store->app)) ActionButton("Remove", SAFE + 157, 112, false);
     ActionButton("Source", SAFE + 281, 112, false);
     const bool has_newer = app->newer[0] && LiveFind(app->newer) < LiveCount();
     if (has_newer) ActionButton("Newer app", SAFE + 405, 124, false);
-    if (store->message[0]) Text(store->message, SAFE, 420, 17, width, sub);
-    else if (store->vWii && !(app->platforms & 2)) Text("Wii only", SAFE, 420, 18, width, sub);
-    else if (!LiveHasSD()) Text("Insert an SD card, then refresh in Settings.", SAFE, 420, 17, width, sub);
+    if (store->message[0]) Text(store->message, SAFE, 420, 17, width, look->sub);
+    else if (store->vWii && !(app->platforms & 2)) Text("Wii only", SAFE, 420, 18, width, look->sub);
+    else if (!LiveHasSD()) Text("Insert an SD card, then refresh in Settings.", SAFE, 420, 17, width, look->sub);
     float x = Hint(SAFE + 6, "B", "Back");
     if (*action) x = Hint(x, "A", action);
     x = Hint(x, "1", "Source");
@@ -523,22 +546,25 @@ static void DrawDetails(const Store *store) {
     if (has_newer) Hint(x, "+", "Newer app");
 }
 
-enum { KEY_COLUMNS = 8, KEY_COUNT = 40, SETTINGS_ROWS = 7 };
+enum { KEY_COLUMNS = 8, KEY_COUNT = 40 };
+typedef enum { SET_REFRESH, SET_CONTROLLERS, SET_EFFECTS, SET_MUSIC, SET_LOW_MOTION, SET_THEME, SET_DOWNLOADS,
+               SET_STORAGE, SETTINGS_ROWS } SettingsRow;
+enum { SETTINGS_ROW_HEIGHT = 30 };
 
 static const char keyboard_letters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
 static float KeyboardWidth(void) { return (ScreenWidth() - SAFE * 2 - 7 * 7) / (float)KEY_COLUMNS; }
 static float KeyboardX(unsigned key) { return SAFE + key % KEY_COLUMNS * (KeyboardWidth() + 7); }
 static float KeyboardY(unsigned key) { return 170 + key / KEY_COLUMNS * 49; }
-static float SettingsY(unsigned row) { return 151 + row * 38; }
+static float SettingsY(unsigned row) { return 149 + row * 32; }
 
 static void DrawSearch(const Store *store) {
     const float width = ScreenWidth() - 2 * SAFE;
-    Text("Search", SAFE, 129, 26, 200, ink);
+    Text("Search", SAFE, 129, 26, 200, look->ink);
     char count[24];
     snprintf(count, sizeof(count), "%u matches", store->matches);
-    Right(count, ScreenWidth() - SAFE, 129, 18, sub);
-    Text(store->query[0] ? store->query : "Type an app name or author", SAFE, 157, 20, width, sub);
+    Right(count, ScreenWidth() - SAFE, 129, 18, look->sub);
+    Text(store->query[0] ? store->query : "Type an app name or author", SAFE, 157, 20, width, look->sub);
     static const char *const special[] = {"Space", "Delete", "Clear", "Results"};
     for (unsigned key = 0; key < KEY_COUNT; ++key) {
         const float x = KeyboardX(key);
@@ -549,7 +575,7 @@ static void DrawSearch(const Store *store) {
         if (key < sizeof(keyboard_letters) - 1) letter[0] = keyboard_letters[key];
         const bool special_key = !letter[0];
         const char *label = special_key ? special[key - (sizeof(keyboard_letters) - 1)] : letter;
-        Center(label, x + w / 2, y + 28, special_key ? 16 : 22, w - 8, ink);
+        Center(label, x + w / 2, y + 28, special_key ? 16 : 22, w - 8, look->ink);
     }
     float x = Hint(SAFE + 6, "B", "Back");
     x = Hint(x, "A", "Select key");
@@ -560,7 +586,7 @@ static void DrawSettings(const Store *store) {
     const float width = ScreenWidth() - 2 * SAFE;
     static const char *const labels[] = {
         "Refresh catalogue", "Classic or GameCube only", "Sound effects", "Music",
-        "Reduce motion", "Downloads", "Storage"
+        "Reduce motion", "Theme", "Downloads", "Storage"
     };
     char disk[48];
     snprintf(disk, sizeof(disk), "%s", LiveHasSD() ? "SD card" : "SD card unavailable");
@@ -568,21 +594,23 @@ static void DrawSettings(const Store *store) {
     if (LiveFreeKiB(&free_kib)) snprintf(disk, sizeof(disk), "SD card · %.0f MiB free", free_kib / 1024.0);
     const char *const values[] = {
         LiveCatalogueState() == CATALOGUE_LOADING ? "Checking…" : LiveOffline() ? "Offline" : "",
-        store->preferences & PREF_GAMECUBE ? "On" : "Off",
+        store->controllers_known || LiveCatalogueState() != CATALOGUE_READY ?
+            (store->preferences & PREF_GAMECUBE ? "On" : "Off") : "Not in the list yet",
         store->preferences & PREF_EFFECTS ? "On" : "Off",
         store->preferences & PREF_MUSIC ? "On" : "Off",
         store->preferences & PREF_LOW_MOTION ? "On" : "Off",
+        look->name,
         store->job ? "In progress" : "",
         disk
     };
-    Text("Settings", SAFE, 138, 26, 240, ink);
+    Text("Settings", SAFE, 138, 26, 240, look->ink);
     for (unsigned row = 0; row < SETTINGS_ROWS; ++row) {
         const float y = SettingsY(row);
-        Card(SAFE, y, width, 32, row == store->settings, 0);
-        Text(labels[row], SAFE + 15, y + 22, 19, width - 180, ink);
-        Right(values[row], ScreenWidth() - SAFE - 15, y + 22, 17, sub);
+        Card(SAFE, y, width, SETTINGS_ROW_HEIGHT, row == store->settings, 0);
+        Text(labels[row], SAFE + 15, y + 21, 19, width - 180, look->ink);
+        Right(values[row], ScreenWidth() - SAFE - 15, y + 21, 17, look->sub);
     }
-    if (store->message[0]) Text(store->message, SAFE + 4, 420, 16, width - 8, sub);
+    if (store->message[0]) Text(store->message, SAFE + 4, 420, 16, width - 8, look->sub);
     const float x = Hint(SAFE + 6, "B", "Back");
     Hint(x, "A", "Select");
 }
@@ -590,7 +618,7 @@ static void DrawSettings(const Store *store) {
 static void DrawSource(const Store *store) {
     const float width = ScreenWidth() - 2 * SAFE;
     const App app = AppAt(store->app);
-    Text("App source", SAFE, 138, 26, 240, ink);
+    Text("App source", SAFE, 138, 26, 240, look->ink);
     Card(SAFE, 153, width, 259, false, 0);
     float x = SAFE + 18;
     if (store->qr_size) {
@@ -607,31 +635,31 @@ static void DrawSource(const Store *store) {
         x += qr_width + 18;
     }
     const float limit = ScreenWidth() - SAFE - 16 - x;
-    Text(app.name, x, 181, 23, limit, ink);
+    Text(app.name, x, 181, 23, limit, look->ink);
     Fact("PROJECT", app.page[0] ? "" : "No project link listed", x, 214, limit);
-    if (app.page[0]) Paragraph(app.page, x, 237, 17, limit, 3, ink);
-    Text("PACKAGE", x, 314, 16, limit, sub);
-    Paragraph(app.download, x, 338, 17, limit, 3, ink);
+    if (app.page[0]) Paragraph(app.page, x, 237, 17, limit, 3, look->ink);
+    Text("PACKAGE", x, 314, 16, limit, look->sub);
+    Paragraph(app.download, x, 338, 17, limit, 3, look->ink);
     Hint(SAFE + 6, "B", "App details");
 }
 
 static void DrawDownloads(const Store *store) {
     const float width = ScreenWidth() - 2 * SAFE;
-    Text("Downloads", SAFE, 138, 26, 260, ink);
+    Text("Downloads", SAFE, 138, 26, 260, look->ink);
     Card(SAFE, 154, width, 249, false, 0);
     if (store->job) {
         const App app = AppAt(store->job_app);
-        Text(app.name, SAFE + 18, 193, 24, width - 36, ink);
+        Text(app.name, SAFE + 18, 193, 24, width - 36, look->ink);
         if (store->queued) {
             char queue[60];
             snprintf(queue, sizeof(queue), "Updating %u of %u apps", store->queue_at, store->queue_count);
-            Text(queue, SAFE + 18, 223, 18, width - 36, sub);
+            Text(queue, SAFE + 18, 223, 18, width - 36, look->sub);
         }
         if (store->job == INSTALLING) DrawInstallProgress(store, SAFE + 17, width - 34);
-        else Text("Removing files…", SAFE + 18, 279, 20, width - 36, ink);
+        else Text("Removing files…", SAFE + 18, 279, 20, width - 36, look->ink);
     } else {
-        Text(store->message[0] ? "Last operation" : "No active downloads", SAFE + 18, 193, 24, width - 36, ink);
-        if (store->message[0]) Paragraph(store->message, SAFE + 18, 227, 19, width - 36, 3, sub);
+        Text(store->message[0] ? "Last operation" : "No active downloads", SAFE + 18, 193, 24, width - 36, look->ink);
+        if (store->message[0]) Paragraph(store->message, SAFE + 18, 227, 19, width - 36, 3, look->sub);
     }
     const float x = Hint(SAFE + 6, "B", "Back");
     if (store->job == INSTALLING && LiveProgress().stage < LIVE_COMMIT) Hint(x, "A", "Cancel");
@@ -689,12 +717,12 @@ static void DrawConfirmation(const Store *store) {
     }
     const float left = (ScreenWidth() - QUESTION_WIDTH) / 2.0f;
     Card(left, QUESTION_Y, QUESTION_WIDTH, QUESTION_HEIGHT, false, 0);
-    Center(title, ScreenWidth() / 2.0f, 181, 28, QUESTION_WIDTH - 40, ink);
-    Paragraph(description, left + 34, 219, 19, QUESTION_WIDTH - 68, 2, sub);
+    Center(title, ScreenWidth() / 2.0f, 181, 28, QUESTION_WIDTH - 40, look->ink);
+    Paragraph(description, left + 34, 219, 19, QUESTION_WIDTH - 68, 2, look->sub);
     for (unsigned i = 0; i < 2; ++i) {
         const float x = QuestionX(i != 0);
         Card(x, 273, QUESTION_BUTTON, 45, store->confirm_choice == (i != 0), 0);
-        Center(i ? proceed : safe, x + QUESTION_BUTTON / 2, 302, 20, QUESTION_BUTTON - 20, ink);
+        Center(i ? proceed : safe, x + QUESTION_BUTTON / 2, 302, 20, QUESTION_BUTTON - 20, look->ink);
     }
 }
 
@@ -711,20 +739,21 @@ static void DrawExitMenu(const Store *store) {
     static const char *const names[] = {"RiftWii", "Homebrew Channel", "Shut Down", "Back to Store"};
     const float center = ScreenWidth() / 2.0f;
     const float left = center - EXIT_MENU_WIDTH / 2.0f;
-    Panel(left, EXIT_MENU_Y + 5, EXIT_MENU_WIDTH, EXIT_MENU_HEIGHT, 23, 0x21384f74, 0x21384f74);
-    Panel(left, EXIT_MENU_Y, EXIT_MENU_WIDTH, EXIT_MENU_HEIGHT, 22, 0x88d8eeff, 0x4896b2ff);
-    Panel(left + 2, EXIT_MENU_Y + 2, EXIT_MENU_WIDTH - 4, EXIT_MENU_HEIGHT - 4, 20, white, 0xe6f5faff);
-    Center("HOME Menu", center, 159, 30, 270, ink);
-    Box(left + 33, 168, EXIT_MENU_WIDTH - 66, 2, 0x98bdccff);
+    Panel(left, EXIT_MENU_Y + 5, EXIT_MENU_WIDTH, EXIT_MENU_HEIGHT, 23,
+          look->home_shadow, look->home_shadow);
+    Fill(left, EXIT_MENU_Y, EXIT_MENU_WIDTH, EXIT_MENU_HEIGHT, 22, look->home_edge);
+    Fill(left + 2, EXIT_MENU_Y + 2, EXIT_MENU_WIDTH - 4, EXIT_MENU_HEIGHT - 4, 20, look->home);
+    Center("HOME Menu", center, 159, 30, 270, look->ink);
+    Box(left + 33, 168, EXIT_MENU_WIDTH - 66, 2, look->divider);
     Center(store->exit_status ? store->exit_status : "Where would you like to go?", center, 193, 18,
-           EXIT_MENU_WIDTH - 64, sub);
+           EXIT_MENU_WIDTH - 64, look->sub);
     for (ExitChoice choice = EXIT_RIFTWII; choice <= EXIT_CANCEL; ++choice) {
         float x, y;
         ExitButtonPosition(choice, &x, &y);
         Card(x, y, EXIT_BUTTON_WIDTH, EXIT_BUTTON_HEIGHT, choice == store->exit_focus, 0);
-        Center(names[choice], x + EXIT_BUTTON_WIDTH / 2, y + 31, 21, EXIT_BUTTON_WIDTH - 20, ink);
+        Center(names[choice], x + EXIT_BUTTON_WIDTH / 2, y + 31, 21, EXIT_BUTTON_WIDTH - 20, look->ink);
     }
-    Center("A Select   ·   B Back", center, 342, 18, 270, sub);
+    Center("A Select   ·   B Back", center, 342, 18, 270, look->sub);
 }
 
 static const WPADData *InfraredData(const Store *store, s32 channel) {
@@ -748,7 +777,7 @@ static void DrawOtherPointers(const Store *store) {
 
 static void Render(const Store *store) {
     DrawContentSpace(false);
-    DrawBackdrop(store->preferences & PREF_LOW_MOTION ? 0 : store->now);
+    DrawBackdrop(store->preferences & PREF_LOW_MOTION ? 0 : store->now, store->screen == HOME);
     DrawContentSpace(true);
     DrawHeader();
     switch (store->screen) {
@@ -762,11 +791,11 @@ static void Render(const Store *store) {
     }
     if (!(store->preferences & PREF_LOW_MOTION)) {
         const float fade = AnimationRemaining(store->now, store->screen_started, SCREEN_FADE_MS);
-        if (fade > 0) Box(0, 120, ScreenWidth(), 300, 0xf6fcff00 | (u32)(145 * fade));
+        if (fade > 0) Box(0, 120, ScreenWidth(), 300, look->fade | (u32)(145 * fade));
     }
     if (store->exit_open || store->confirmation != NONE) {
         DrawContentSpace(false);
-        Box(0, 0, ScreenWidth(), 480, 0x19344880);
+        Box(0, 0, ScreenWidth(), 480, look->dim);
         DrawContentSpace(true);
         if (store->exit_open) DrawExitMenu(store);
         else DrawConfirmation(store);
@@ -782,12 +811,17 @@ static void Render(const Store *store) {
 }
 
 static bool MatchesController(const Store *store, const App *app) {
-    return !(store->preferences & PREF_GAMECUBE) || (app->controllers & (4 | 8));
+    // A list that names no controllers at all would leave the store empty.
+    if (!(store->preferences & PREF_GAMECUBE) || !store->controllers_known) return true;
+    return app->controllers & (4 | 8);
 }
 
 static void PopulateCategories(Store *store) {
     memset(store->counts, 0, sizeof(store->counts));
     store->visible_count = 0;
+    store->controllers_known = false;
+    for (unsigned index = 0; index < LiveCount() && !store->controllers_known; ++index)
+        store->controllers_known = AppAt(index).controllers != 0;
     for (unsigned index = 0; index < LiveCount(); ++index) {
         const App app = AppAt(index);
         unsigned category = 0;
@@ -968,6 +1002,10 @@ static void RefreshCatalogue(Store *store) {
     LiveRefresh();
 }
 
+static void ApplyLook(const Store *store) {
+    LookUse(store->preferences & PREF_LIGHT_LOOK ? LOOK_LIGHT : LOOK_RIFTWII);
+}
+
 static void ChangeSetting(Store *store, unsigned keys) {
     if (keys & INPUT_B) {
         store->screen = HOME;
@@ -976,16 +1014,20 @@ static void ChangeSetting(Store *store, unsigned keys) {
     if ((keys & INPUT_UP) && store->settings) --store->settings;
     if ((keys & INPUT_DOWN) && store->settings + 1 < SETTINGS_ROWS) ++store->settings;
     if (!(keys & INPUT_A)) return;
-    static const u8 flags[] = {0, PREF_GAMECUBE, PREF_EFFECTS, PREF_MUSIC, PREF_LOW_MOTION};
-    if (store->settings == 0) {
+    static const u8 flags[SETTINGS_ROWS] = {
+        [SET_CONTROLLERS] = PREF_GAMECUBE, [SET_EFFECTS] = PREF_EFFECTS, [SET_MUSIC] = PREF_MUSIC,
+        [SET_LOW_MOTION] = PREF_LOW_MOTION, [SET_THEME] = PREF_LIGHT_LOOK
+    };
+    if (store->settings == SET_REFRESH) {
         RefreshCatalogue(store);
-    } else if (store->settings == 6) {
+    } else if (store->settings == SET_STORAGE) {
         Message(store, LiveCheckStorage() ? "" : "Could not check the SD card right now.");
-    } else if (store->settings == 5) {
+    } else if (store->settings == SET_DOWNLOADS) {
         OpenDownloads(store);
     } else {
         store->preferences ^= flags[store->settings];
         SoundSettings(store->preferences & PREF_EFFECTS, store->preferences & PREF_MUSIC);
+        ApplyLook(store);
         PopulateCategories(store);
         Message(store, LiveSavePreferences(store->preferences) ? "" : "Preferences apply for this session.");
     }
@@ -1212,7 +1254,7 @@ static unsigned PointerAction(Store *store) {
     } else if (store->screen == SETTINGS && x >= SAFE && x < ScreenWidth() - SAFE) {
         for (unsigned row = 0; row < SETTINGS_ROWS; ++row) {
             const float top = SettingsY(row);
-            if (y >= top && y < top + 32) {
+            if (y >= top && y < top + SETTINGS_ROW_HEIGHT) {
                 store->settings = row;
                 return INPUT_A;
             }
@@ -1452,6 +1494,7 @@ int main(void) {
 
     Store store = {0};
     store.preferences = LiveLoadPreferences();
+    ApplyLook(&store);
     SoundSettings(store.preferences & PREF_EFFECTS, store.preferences & PREF_MUSIC);
     SoundInit();
     store.vWii = SystemIsVWii();

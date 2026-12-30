@@ -37,6 +37,26 @@ def gx_white_ia8(mask):
                     yield 255
 
 
+def gx_rgb565(image):
+    """Pack an opaque picture in GX's 4x4 RGB565 tiles.
+
+    A fine pattern spreads each step between two colours over neighbouring
+    pixels, so the dark sky shows no bands.
+    """
+    pattern = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
+    pixels = image.load()
+    for tile_y in range(0, image.height, 4):
+        for tile_x in range(0, image.width, 4):
+            for y in range(4):
+                for x in range(4):
+                    red, green, blue = pixels[tile_x + x, tile_y + y]
+                    step = (pattern[y][x] + 0.5) / 16
+                    value = (int(red * 31 / 255 + step) << 11 | int(green * 63 / 255 + step) << 5
+                             | int(blue * 31 / 255 + step))
+                    yield value >> 8
+                    yield value & 255
+
+
 def texture(name, data):
     lines = [",".join(map(str, tile)) for tile in batched(data, 32)]
     return f"static const u8 {name}[] ATTRIBUTE_ALIGN(32) = {{\n" + ",\n".join(lines) + "\n};\n"
@@ -73,6 +93,9 @@ def main():
     atlas, glyphs = font_atlas(font, sorted(letters))
     mark = Image.open(root / "assets/mark.png").convert("RGBA")
     brand = brand_image(root / "assets/rounded.ttf")
+    light_brand = brand_image(root / "assets/rounded.ttf", light=True)
+    # The Wii draws 640 pixels across, in widescreen too.
+    sky = Image.open(root / "assets/sky.png").convert("RGB").resize((640, 480), Image.Resampling.LANCZOS)
     icon = Image.new("RGBA", (128, 48))
     icon.alpha_composite(mark.resize((48, 48), Image.Resampling.LANCZOS), (1, 0))
     icon_font = ImageFont.truetype(root / "assets/rounded.ttf", 15)
@@ -83,11 +106,14 @@ def main():
     with (output / "store_assets.h").open("w", encoding="utf-8", newline="\n") as header:
         header.write(f"#define FONT_WIDTH {atlas.width}\n#define FONT_HEIGHT {atlas.height}\n")
         header.write(f"#define BRAND_WIDTH {brand.width}\n#define BRAND_HEIGHT {brand.height}\n")
+        header.write(f"#define SKY_WIDTH {sky.width}\n#define SKY_HEIGHT {sky.height}\n")
         header.write(f"#define CATEGORY_CELL {CELL}\n")
         header.write(f"#define POINTER_SIZE {SIZE}\n#define POINTER_TIP_X {HOTSPOT[0]}\n#define POINTER_TIP_Y {HOTSPOT[1]}\n")
         header.write(glyphs)
         header.write(texture("font_pixels", gx_white_ia8(atlas)))
         header.write(texture("brand_pixels", gx_rgba(brand)))
+        header.write(texture("light_brand_pixels", gx_rgba(light_brand)))
+        header.write(texture("sky_pixels", gx_rgb565(sky)))
         header.write(texture("category_pixels", gx_rgba(category_atlas())))
         header.write(texture("pointer_pixels", gx_rgba(pointer_image())))
 

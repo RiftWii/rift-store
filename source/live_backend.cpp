@@ -65,10 +65,18 @@ std::int32_t Read(const char* path, std::uint32_t offset, void* data, std::uint3
     return ok ? static_cast<std::int32_t>(got) : -1;
 }
 
+// devkitPPC's mkdir and rename don't check that the path's device exists:
+// without an SD card "sd:/" is none, and they jump through whatever lies in
+// front of the device table. That ended the app right after the list came in.
 std::int32_t MakeDirectory(const char* path) {
+    if (!mounted) return -1;
     if (mkdir(path, 0777) == 0) return 0;
     rwp_path_info info;
     return PathInfo(path, &info) == 0 && info.is_directory ? 0 : -1;
+}
+
+std::int32_t RenamePath(const char* from, const char* to) {
+    return mounted ? std::rename(from, to) : -1;
 }
 
 std::int32_t FreeKiB(std::uint32_t* out) {
@@ -170,10 +178,11 @@ std::int32_t HttpGet(const char* url, std::uint8_t* buffer, std::uint32_t capaci
                      char* error, std::uint32_t error_bytes) {
     const bool catalogue = std::strcmp(url, kAppListUrl) == 0;
     const std::string_view address(url);
-    constexpr std::string_view legacy = "https://riftwii.github.io/apps/icons/";
-    constexpr std::string_view canonical = "https://riftwii.com/apps/icons/";
+    constexpr std::string_view legacy = "https://riftwii.github.io/store/icons/";
+    constexpr std::string_view canonical = "https://riftwii.com/store/icons/";
     std::string request;
-    if (catalogue) request = "https://riftwii.com/apps/apps.json";
+    // The pinned core's kAppListUrl is the list's old address: it only marks the request here.
+    if (catalogue) request = "https://riftwii.com/store/apps.json";
     else if (address.compare(0, legacy.size(), legacy) == 0) request = std::string(canonical) + (url + legacy.size());
     else if (address.compare(0, canonical.size(), canonical) == 0) request = url;
     else {
@@ -268,7 +277,7 @@ const rwp_host& StandaloneHost() {
         h.path_info = PathInfo;
         h.make_directory = MakeDirectory;
         h.remove_path = std::remove;
-        h.rename_path = std::rename;
+        h.rename_path = RenamePath;
         h.texture_create = CreateTexture;
         h.texture_free = FreeTexture;
         h.sd_free_kib = FreeKiB;
@@ -452,7 +461,7 @@ bool LiveSavePreferences(u8 flags) {
 
 u8 LiveLoadPreferences() {
     u8 flags;
-    return Read(kPreferences, 0, &flags, 1) == 1 && (flags & 0xf0) == 0 ? flags : 3;
+    return Read(kPreferences, 0, &flags, 1) == 1 && (flags & 0xe0) == 0 ? flags : 3;
 }
 
 bool LiveQR(const char* url, u8* modules, unsigned* size) {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "draw.h"
 #include "live.h"
+#include "look.h"
 #include "store.h"
 
 #include <malloc.h>
@@ -24,7 +25,7 @@ static int screen_width;
 static bool interlaced;
 static Mtx44 frame_projection, content_projection;
 static const float content_scale = 0.94f;
-static GXTexObj font_texture, brand_texture, category_texture, pointer_texture;
+static GXTexObj font_texture, brand_texture, light_brand_texture, category_texture, pointer_texture, sky_texture;
 static u8 fifo[128 * 1024] ATTRIBUTE_ALIGN(32);
 static const float curve_x[] = {1.0f, 0.9659f, 0.8660f, 0.7071f, 0.5000f, 0.2588f, 0.0f};
 
@@ -92,6 +93,9 @@ bool DrawInit(void) {
     GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
     GX_InitTexObj(&font_texture, (void *)font_pixels, FONT_WIDTH, FONT_HEIGHT, GX_TF_IA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
     GX_InitTexObj(&brand_texture, (void *)brand_pixels, BRAND_WIDTH, BRAND_HEIGHT, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GX_InitTexObj(&light_brand_texture, (void *)light_brand_pixels, BRAND_WIDTH, BRAND_HEIGHT, GX_TF_RGBA8,
+                  GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GX_InitTexObj(&sky_texture, (void *)sky_pixels, SKY_WIDTH, SKY_HEIGHT, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
     GX_InitTexObj(&category_texture, (void *)category_pixels, CATEGORY_CELL * 4, CATEGORY_CELL * 4, GX_TF_RGBA8,
                   GX_CLAMP, GX_CLAMP, GX_FALSE);
     GX_InitTexObj(&pointer_texture, (void *)pointer_pixels, POINTER_SIZE, POINTER_SIZE, GX_TF_RGBA8,
@@ -224,8 +228,15 @@ void Wave(float base, float amplitude, float height, float phase, u32 top, u32 b
 }
 
 void Brand(float x, float y) {
-    Material(&brand_texture);
+    Material(look->sky ? &light_brand_texture : &brand_texture);
     Quad(x, y, BRAND_WIDTH, BRAND_HEIGHT, 0xffffffff, 0xffffffff, 0, 0, 1, 1);
+}
+
+void Sky(u32 brightness) {
+    // The picture is a widescreen one: 4:3 shows its middle.
+    const float shown = screen_width / 854.0f;
+    Material(&sky_texture);
+    Quad(0, 0, screen_width, 480, brightness, brightness, (1 - shown) / 2, 0, (1 + shown) / 2, 1);
 }
 
 void DrawPointer(float x, float y, u32 tint) {
@@ -246,7 +257,7 @@ void LoadingRing(float x, float y, float radius, u32 milliseconds) {
         const unsigned age = (head + 12 - dot) % 12;
         const float strength = (11 - age) / 11.0f;
         const float size = radius * (.13f + .10f * strength);
-        const u32 color = Mix(0xabcfdca0, 0x008dbaff, strength);
+        const u32 color = Mix(look->ring_dim, look->ring, strength);
         const float cx = x + circle[dot][0] * radius;
         const float cy = y + circle[dot][1] * radius;
         Panel(cx - size / 2, cy - size / 2, size, size, size / 2, color, color);
