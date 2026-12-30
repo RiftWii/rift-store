@@ -456,8 +456,8 @@ bool app_download_url_ok(const std::string& url) { return web_url_ok(url, 300, t
 bool app_page_url_ok(const std::string& url) { return web_url_ok(url, 200, false); }
 
 bool app_icon_url_ok(const std::string& url) {
-    constexpr const char* legacy = "https://riftwii.github.io/apps/icons/";
-    constexpr const char* canonical = "https://riftwii.com/apps/icons/";
+    constexpr const char* legacy = "https://riftwii.github.io/store/icons/";
+    constexpr const char* canonical = "https://riftwii.com/store/icons/";
     const auto under = [&](const char* base) {
         const auto length = std::strlen(base);
         return url.size() > length && url.compare(0, length, base) == 0;

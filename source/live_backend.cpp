@@ -170,10 +170,11 @@ std::int32_t HttpGet(const char* url, std::uint8_t* buffer, std::uint32_t capaci
                      char* error, std::uint32_t error_bytes) {
     const bool catalogue = std::strcmp(url, kAppListUrl) == 0;
     const std::string_view address(url);
-    constexpr std::string_view legacy = "https://riftwii.github.io/apps/icons/";
-    constexpr std::string_view canonical = "https://riftwii.com/apps/icons/";
+    constexpr std::string_view legacy = "https://riftwii.github.io/store/icons/";
+    constexpr std::string_view canonical = "https://riftwii.com/store/icons/";
     std::string request;
-    if (catalogue) request = "https://riftwii.com/apps/apps.json";
+    // The pinned core's kAppListUrl is the list's old address: it only marks the request here.
+    if (catalogue) request = "https://riftwii.com/store/apps.json";
     else if (address.compare(0, legacy.size(), legacy) == 0) request = std::string(canonical) + (url + legacy.size());
     else if (address.compare(0, canonical.size(), canonical) == 0) request = url;
     else {
@@ -452,7 +453,7 @@ bool LiveSavePreferences(u8 flags) {
 
 u8 LiveLoadPreferences() {
     u8 flags;
-    return Read(kPreferences, 0, &flags, 1) == 1 && (flags & 0xf0) == 0 ? flags : 3;
+    return Read(kPreferences, 0, &flags, 1) == 1 && (flags & 0xe0) == 0 ? flags : 3;
 }
 
 bool LiveQR(const char* url, u8* modules, unsigned* size) {

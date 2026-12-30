@@ -16,6 +16,7 @@ void Panel(float x, float y, float width, float height, float radius, u32 top, u
 void Triangle(float x1, float y1, float x2, float y2, float x3, float y3, u32 color);
 void Wave(float base, float amplitude, float height, float phase, u32 top, u32 bottom);
 void Brand(float x, float y);
+void Sky(u32 brightness);
 void DrawPointer(float x, float y, u32 tint);
 void LoadingRing(float x, float y, float radius, u32 milliseconds);
 void CategoryIcon(unsigned category, float x, float y, float size);

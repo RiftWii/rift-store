@@ -14,7 +14,7 @@ CORE_CPP := $(addprefix $(CORE)/,wii/core/nanduse.cpp wii/online/entropy.cpp wii
 	wii/online/httpmem.cpp wii/online/netsock.cpp wii/online/netconfig.cpp src/net/appcatalog.cpp \
 	src/net/http.cpp src/net/dnsquery.cpp src/data/sha256.cpp src/data/textlines.cpp src/fs/zipread.cpp \
 	src/art/pngdecode.cpp src/art/themepack.cpp src/art/qrcode.cpp)
-SOURCES := source/main.c source/draw.c source/sound.c source/system_exit.c source/dolboot.c \
+SOURCES := source/main.c source/look.c source/draw.c source/sound.c source/system_exit.c source/dolboot.c \
 	source/remote_queue.c source/dolboot_trampoline.S source/live_backend.cpp source/store_data.cpp \
 	source/catalogue_parser.cpp $(CORE_C) $(CORE_CPP)
 OBJECTS := $(foreach file,$(SOURCES),$(OUT)/obj/$(file).o)
@@ -41,7 +41,7 @@ $(BEARSSL): $(CORE)/revision
 $(CORE_C) $(CORE_CPP): $(CORE)/revision
 	@test -f $@
 
-$(ASSETS)/store_assets.h $(ASSETS)/icon.png &: tools/make_assets.py tools/brand_art.py tools/category_art.py tools/pointer_art.py assets/glyphs.txt assets/mark.png assets/rounded.ttf
+$(ASSETS)/store_assets.h $(ASSETS)/icon.png &: tools/make_assets.py tools/brand_art.py tools/category_art.py tools/pointer_art.py assets/glyphs.txt assets/mark.png assets/rounded.ttf assets/sky.png
 	$(PYTHON) tools/make_assets.py $(ASSETS)
 
 $(ASSETS)/sound_assets.h: tools/make_sounds.py
