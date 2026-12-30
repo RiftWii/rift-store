@@ -65,10 +65,18 @@ std::int32_t Read(const char* path, std::uint32_t offset, void* data, std::uint3
     return ok ? static_cast<std::int32_t>(got) : -1;
 }
 
+// devkitPPC's mkdir and rename don't check that the path's device exists:
+// without an SD card "sd:/" is none, and they jump through whatever lies in
+// front of the device table. That ended the app right after the list came in.
 std::int32_t MakeDirectory(const char* path) {
+    if (!mounted) return -1;
     if (mkdir(path, 0777) == 0) return 0;
     rwp_path_info info;
     return PathInfo(path, &info) == 0 && info.is_directory ? 0 : -1;
+}
+
+std::int32_t RenamePath(const char* from, const char* to) {
+    return mounted ? std::rename(from, to) : -1;
 }
 
 std::int32_t FreeKiB(std::uint32_t* out) {
@@ -269,7 +277,7 @@ const rwp_host& StandaloneHost() {
         h.path_info = PathInfo;
         h.make_directory = MakeDirectory;
         h.remove_path = std::remove;
-        h.rename_path = std::rename;
+        h.rename_path = RenamePath;
         h.texture_create = CreateTexture;
         h.texture_free = FreeTexture;
         h.sd_free_kib = FreeKiB;

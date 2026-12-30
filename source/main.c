@@ -739,7 +739,8 @@ static void DrawExitMenu(const Store *store) {
     static const char *const names[] = {"RiftWii", "Homebrew Channel", "Shut Down", "Back to Store"};
     const float center = ScreenWidth() / 2.0f;
     const float left = center - EXIT_MENU_WIDTH / 2.0f;
-    Panel(left, EXIT_MENU_Y + 5, EXIT_MENU_WIDTH, EXIT_MENU_HEIGHT, 23, 0x21384f74, 0x21384f74);
+    Panel(left, EXIT_MENU_Y + 5, EXIT_MENU_WIDTH, EXIT_MENU_HEIGHT, 23,
+          look->home_shadow, look->home_shadow);
     Fill(left, EXIT_MENU_Y, EXIT_MENU_WIDTH, EXIT_MENU_HEIGHT, 22, look->home_edge);
     Fill(left + 2, EXIT_MENU_Y + 2, EXIT_MENU_WIDTH - 4, EXIT_MENU_HEIGHT - 4, 20, look->home);
     Center("HOME Menu", center, 159, 30, 270, look->ink);

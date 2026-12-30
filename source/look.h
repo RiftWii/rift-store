@@ -18,6 +18,7 @@ typedef struct {
     u32 divider;        /* thin lines inside panels */
     u32 dim;            /* over the screen behind a question */
     u32 fade;           /* what a new screen fades in from */
+    u32 home_shadow;    /* under the HOME menu */
     u32 shadow;         /* under cards and buttons */
     u32 ring_dim;       /* the loading ring's tail */
     u32 ring;           /* the loading ring's head */
