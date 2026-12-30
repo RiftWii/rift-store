@@ -2,11 +2,11 @@
 
 Rift Store is a standalone Wii homebrew app. Browse the live [RiftWii catalogue](https://riftwii.com/store/apps.json), search for homebrew, and install, update, open, or remove apps on an SD card.
 
-![Rift Store's widescreen Games catalogue with horizontal app banners and the Wii-style pointer](docs/screenshots/catalogue.png)
+![Rift Store's widescreen Games catalogue with horizontal app banners under a starry sky](docs/screenshots/catalogue.png)
 
 <p>
   <a href="docs/screenshots/categories.png"><img src="docs/screenshots/categories.png" alt="Rift Store category selection at 16:9" width="384"></a>
-  <a href="docs/screenshots/app-details.png"><img src="docs/screenshots/app-details.png" alt="Blue Box Dodge app details in Rift Store at 4:3" width="288"></a>
+  <a href="docs/screenshots/app-details.png"><img src="docs/screenshots/app-details.png" alt="2048-wii app details in Rift Store at 4:3" width="288"></a>
   <a href="docs/screenshots/light.png"><img src="docs/screenshots/light.png" alt="Rift Store's categories in the Light look: white tiles on pale blue" width="384"></a>
 </p>
 
