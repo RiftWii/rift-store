@@ -358,9 +358,30 @@ void LiveUnmountStorage() {
     mounted = false;
 }
 
+// RiftWii's pool of randomness for secure connections keeps its seed file on
+// the SD card only. On a USB drive the store keeps one of its own beside its
+// data: mixed in at start and replaced at once, so no two starts share it.
+static void StirDriveSeed() {
+    constexpr const char* kFolder = "usb:/riftwii";
+    constexpr const char* kSeed = "usb:/riftwii/seed.bin";
+    unsigned char seed[32];
+    if (Read(kSeed, 0, seed, sizeof(seed)) == static_cast<std::int32_t>(sizeof(seed))) {
+        EntropyAdd(seed, sizeof(seed));
+    }
+    EntropyTake(seed, sizeof(seed));
+    if (MakeDirectory(kFolder) == 0) {
+        if (FILE* file = std::fopen(kSeed, "wb")) {
+            const bool written = std::fwrite(seed, 1, sizeof(seed), file) == sizeof(seed);
+            if (std::fclose(file) != 0 || !written) std::remove(kSeed);
+        }
+    }
+    std::memset(seed, 0, sizeof(seed));
+}
+
 void LiveInit() {
     set_thread_identity(CurrentThread);
     EntropyStart();
+    if (mounted && active_usb) StirDriveSeed();
     if (!try_reserve(visible, 8) || !store.InitMemory()) {
         store.list_error = "There is not enough memory to start the catalogue.";
         store.list_state = appstore::ListState::Failed;
