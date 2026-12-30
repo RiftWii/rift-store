@@ -183,12 +183,8 @@ std::int32_t HttpGet(const char* url, std::uint8_t* buffer, std::uint32_t capaci
                      char* error, std::uint32_t error_bytes) {
     const bool catalogue = std::strcmp(url, kAppListUrl) == 0;
     const std::string_view address(url);
-    constexpr std::string_view icons = "https://apps.riftwii.com/icons/";
-    std::string request;
-    // The pinned core's kAppListUrl is the list's old address: it only marks the request here.
-    if (catalogue) request = "https://apps.riftwii.com/apps.json";
-    else if (address.compare(0, icons.size(), icons) == 0) request = url;
-    else {
+    const std::string_view icons(kAppIconsUrl);
+    if (!catalogue && address.compare(0, icons.size(), icons) != 0) {
         Error(error, error_bytes, "The icon address is outside RiftWii's catalogue.");
         return 0;
     }
@@ -212,7 +208,7 @@ std::int32_t HttpGet(const char* url, std::uint8_t* buffer, std::uint32_t capaci
     get.max_body = catalogue ? kAppListMaxBytes : kAppIconMaxBytes;
     get.user_agent = "RiftStore";
     std::string reason;
-    if (!HttpGetInMemory(request, get, reason, 12000, nullptr, HttpRedirects::SameHost)) {
+    if (!HttpGetInMemory(url, get, reason, 12000, nullptr, HttpRedirects::SameHost)) {
         Error(error, error_bytes, reason.c_str());
         return 0;
     }

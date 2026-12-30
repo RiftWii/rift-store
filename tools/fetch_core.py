@@ -9,7 +9,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 
-REVISION = "94990481c5b12b37b9a6768541f67763fe1db6ba"
+REVISION = "6d6510c1a4b5da41b8caea50a61ca154796a0ed7"
 REPOSITORY = "https://github.com/KakarottoCake/Riftwii.git"
 FILES = (
     "Makefile.bearssl", "vendor-bearssl", "include/riftwii", "wii/core/nanduse.cpp",
@@ -19,7 +19,7 @@ FILES = (
     "wii/online/netsock.cpp", "wii/online/netsock.hpp", "wii/online/netconfig.cpp",
     "wii/online/netconfig.hpp", "plugins/appstore/storedata.cpp", "plugins/appstore/storedata.hpp",
     "plugins/common/rwpruntime.hpp", "src/net/applist.cpp", "src/net/appcatalog.cpp",
-    "src/net/http.cpp", "src/net/dnsquery.cpp", "src/data/sha256.cpp", "src/data/textlines.cpp",
+    "src/net/http.cpp", "src/net/dnsquery.cpp", "src/data/sha256.cpp", "src/data/textlines.cpp", "src/data/timetext.cpp",
     "src/fs/zipread.cpp", "src/art/pngdecode.cpp", "src/art/themepack.cpp", "src/art/qrcode.cpp",
     "tools/app_list_check.cpp",
 )
