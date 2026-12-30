@@ -22,7 +22,7 @@ enum { INPUT_UP = 1, INPUT_DOWN = 2, INPUT_LEFT = 4, INPUT_RIGHT = 8,
        INPUT_A = 16, INPUT_B = 32, INPUT_PLUS = 64, INPUT_MINUS = 128, INPUT_HOME = 256,
        INPUT_ONE = 512, INPUT_TWO = 1024 };
 enum { PREF_EFFECTS = 1, PREF_MUSIC = 2, PREF_LOW_MOTION = 4, PREF_GAMECUBE = 8,
-       PREF_RIFTWII_LOOK = 16 };
+       PREF_LIGHT_LOOK = 16 };
 typedef enum { HOME, LIST, DETAILS, SEARCH, SETTINGS, SOURCE, DOWNLOADS } Screen;
 typedef enum { BY_CATEGORY, MY_APPS, SEARCH_RESULTS } ListMode;
 typedef enum { NONE, REPLACE, WII_ONLY, REMOVE, ERASE_DATA, UPDATE_ALL } Confirmation;
@@ -1002,7 +1002,7 @@ static void RefreshCatalogue(Store *store) {
 }
 
 static void ApplyLook(const Store *store) {
-    LookUse(store->preferences & PREF_RIFTWII_LOOK ? LOOK_RIFTWII : LOOK_DEFAULT);
+    LookUse(store->preferences & PREF_LIGHT_LOOK ? LOOK_LIGHT : LOOK_RIFTWII);
 }
 
 static void ChangeSetting(Store *store, unsigned keys) {
@@ -1015,7 +1015,7 @@ static void ChangeSetting(Store *store, unsigned keys) {
     if (!(keys & INPUT_A)) return;
     static const u8 flags[SETTINGS_ROWS] = {
         [SET_CONTROLLERS] = PREF_GAMECUBE, [SET_EFFECTS] = PREF_EFFECTS, [SET_MUSIC] = PREF_MUSIC,
-        [SET_LOW_MOTION] = PREF_LOW_MOTION, [SET_THEME] = PREF_RIFTWII_LOOK
+        [SET_LOW_MOTION] = PREF_LOW_MOTION, [SET_THEME] = PREF_LIGHT_LOOK
     };
     if (store->settings == SET_REFRESH) {
         RefreshCatalogue(store);

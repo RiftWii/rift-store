@@ -7,7 +7,7 @@ Rift Store is a standalone Wii homebrew app. Browse the live [RiftWii catalogue]
 <p>
   <a href="docs/screenshots/categories.png"><img src="docs/screenshots/categories.png" alt="Rift Store category selection at 16:9" width="384"></a>
   <a href="docs/screenshots/app-details.png"><img src="docs/screenshots/app-details.png" alt="Blue Box Dodge app details in Rift Store at 4:3" width="288"></a>
-  <a href="docs/screenshots/riftwii-theme.png"><img src="docs/screenshots/riftwii-theme.png" alt="Rift Store's categories with the RiftWii theme: a starry blue sky and navy tiles" width="384"></a>
+  <a href="docs/screenshots/light.png"><img src="docs/screenshots/light.png" alt="Rift Store's categories in the Light look: white tiles on pale blue" width="384"></a>
 </p>
 
 ## Install
@@ -42,7 +42,7 @@ Only the first Wii Remote and GameCube port respond to controls. Wii Remotes 2â€
 
 ## Themes
 
-**Settings > Theme** switches between the default look and **RiftWii**: the starry sky and navy panels of the RiftWii theme. Your choice is kept on the SD card.
+Rift Store has the look of the RiftWii theme: a starry sky and navy panels. **Settings > Theme** switches to **Light**, the look of earlier versions, and back. Your choice is kept on the SD card.
 
 ## Music
 

@@ -3,8 +3,8 @@
 #include "look.h"
 
 static const Look looks[] = {
-    [LOOK_DEFAULT] = {
-        .name = "Default",
+    [LOOK_LIGHT] = {
+        .name = "Light",
         .sky = false,
         .ink = 0x192f3dff,
         .sub = 0x3b5260ff,
@@ -100,6 +100,6 @@ static const Look looks[] = {
     }
 };
 
-const Look *look = &looks[LOOK_DEFAULT];
+const Look *look = &looks[LOOK_RIFTWII];
 
 void LookUse(LookId id) { look = &looks[id]; }

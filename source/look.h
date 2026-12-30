@@ -57,8 +57,8 @@ typedef struct {
     Blend page_glow;      /* the light around it */
 } Look;
 
-typedef enum { LOOK_DEFAULT, LOOK_RIFTWII } LookId;
+typedef enum { LOOK_RIFTWII, LOOK_LIGHT } LookId;
 
-/* The look in use. */
+/* The look in use: RiftWii's until LookUse says otherwise. */
 extern const Look *look;
 void LookUse(LookId id);
