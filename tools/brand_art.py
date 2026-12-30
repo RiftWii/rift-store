@@ -43,8 +43,8 @@ def brand_image(font_path, *, light=False):
 
     wordmark = Image.new("RGBA", ((WIDTH - 64) * SCALE, HEIGHT * SCALE))
     letters = ImageDraw.Draw(wordmark)
-    primary = ImageFont.truetype(font_path, 43 * SCALE)
-    secondary = ImageFont.truetype(font_path, 30 * SCALE)
+    primary = ImageFont.truetype(str(font_path), 43 * SCALE)
+    secondary = ImageFont.truetype(str(font_path), 30 * SCALE)
     letters.text(px((0, 44)), "RIFT", font=primary, fill=rift, anchor="ls")
     store_x = 137
     for letter in "STORE":

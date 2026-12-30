@@ -5,10 +5,8 @@
 #include "live.h"
 #include "sound.h"
 
-#include <fat.h>
 #include <ogc/es.h>
 #include <ogc/wiilaunch.h>
-#include <sdcard/wiisd_io.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -22,7 +20,6 @@ static const u64 hbc_titles[] = {
     0x0001000148415858ull, // HAXX
     0x00010001af1bf516ull
 };
-static const char riftwii_path[] = "sd:/apps/riftwii/boot.dol";
 static atomic_bool power_requested;
 
 static void RequestPower(void) {
@@ -87,8 +84,7 @@ static void ReleaseMem2(void *data) {
 }
 
 static const char *LaunchFiles(const char *primary, const char *alternate) {
-    const bool mounted_here = !LiveHasSD();
-    if (mounted_here && !fatMountSimple("sd", &__io_wiisd)) return "The SD card is not available.";
+    if (!LiveHasSD() && !LiveMountStorage()) return "No SD card or USB drive is available.";
     void *const arena_before = SYS_GetArena2Lo();
     u32 size = 0;
     const char *path = primary;
@@ -100,24 +96,15 @@ static const char *LaunchFiles(const char *primary, const char *alternate) {
     }
     if (!dol || !dolboot_valid(dol, size)) {
         SYS_SetArena2Lo(arena_before);
-        if (mounted_here) {
-            fatUnmount("sd:");
-            __io_wiisd.shutdown();
-        }
         return "This app could not be opened. Check its boot file or use the Homebrew Channel.";
     }
     void *const workspace = ReserveMem2(DOLBOOT_WORKSPACE);
     if (!workspace) {
         SYS_SetArena2Lo(arena_before);
-        if (mounted_here) {
-            fatUnmount("sd:");
-            __io_wiisd.shutdown();
-        }
         return "There is not enough memory to open this app.";
     }
     SoundEnd();
-    fatUnmount("sd:");
-    __io_wiisd.shutdown();
+    LiveUnmountStorage();
     WPAD_Shutdown();
     VIDEO_SetBlack(true);
     VIDEO_Flush();
@@ -127,20 +114,22 @@ static const char *LaunchFiles(const char *primary, const char *alternate) {
 
 static const char *StartRiftWii(void) {
     TryChannels(riftwii_titles, sizeof(riftwii_titles) / sizeof(*riftwii_titles));
-    return LaunchFiles(riftwii_path, NULL);
+    char path[72];
+    snprintf(path, sizeof(path), "%sapps/riftwii/boot.dol", LiveStorageRoot());
+    return LaunchFiles(path, NULL);
 }
 
 const char *SystemOpenApp(const char *id) {
     char dol[72];
     char elf[72];
-    snprintf(dol, sizeof(dol), "sd:/apps/%s/boot.dol", id);
-    snprintf(elf, sizeof(elf), "sd:/apps/%s/boot.elf", id);
+    snprintf(dol, sizeof(dol), "%sapps/%s/boot.dol", LiveStorageRoot(), id);
+    snprintf(elf, sizeof(elf), "%sapps/%s/boot.elf", LiveStorageRoot(), id);
     return LaunchFiles(dol, elf);
 }
 
 static void Shutdown(void) {
     SoundEnd();
-    if (LiveHasSD()) fatUnmount("sd:");
+    LiveUnmountStorage();
     WPAD_Shutdown();
     VIDEO_SetBlack(true);
     VIDEO_Flush();

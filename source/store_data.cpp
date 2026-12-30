@@ -13,17 +13,19 @@
 #include "riftwii/checkedalloc.hpp"
 #include "riftwii/pngdecode.hpp"
 #include "riftwii/zipread.hpp"
+#include "live.h"
 #include "live_platform.hpp"
 
 namespace riftwii::appstore {
 namespace {
 
 // Where the store keeps its notes and its download while it unpacks it.
-constexpr const char* kStoreFolder = "sd:/riftwii/apps";
-constexpr const char* kDownloadFile = "sd:/riftwii/apps/download.tmp";
-constexpr const char* kCachedList = "sd:/riftwii/rift-store/catalogue.json";
-constexpr const char* kPreviousList = "sd:/riftwii/rift-store/catalogue.prev";
-constexpr const char* kPendingList = "sd:/riftwii/rift-store/catalogue.tmp";
+std::string StorageRoot() { return LiveStorageRoot(); }
+std::string StoreFolder() { return StorageRoot() + "riftwii/apps"; }
+std::string DownloadFile() { return StoreFolder() + "/download.tmp"; }
+std::string CachedList() { return StorageRoot() + "riftwii/rift-store/catalogue.json"; }
+std::string PreviousList() { return StorageRoot() + "riftwii/rift-store/catalogue.prev"; }
+std::string PendingList() { return StorageRoot() + "riftwii/rift-store/catalogue.tmp"; }
 // The list's answer: the list and its HTTP headers.
 constexpr std::size_t kListBufferBytes = kAppListMaxBytes + (64u << 10);
 constexpr std::size_t kIconBufferBytes = kAppIconMaxBytes + (64u << 10);
@@ -104,7 +106,7 @@ bool RemoveTree(const std::string& folder, int depth = 0) {
     return ok && Host().remove_path(folder.c_str()) == 0;
 }
 
-std::string RecordPath(const AppListing& app) { return std::string(kStoreFolder) + "/" + app.id + ".txt"; }
+std::string RecordPath(const AppListing& app) { return StoreFolder() + "/" + app.id + ".txt"; }
 
 // The store's note of `app`, read whole. Unreadable is kept apart from
 // Absent: a note that is there but cannot be read (a short read, no
@@ -139,27 +141,30 @@ std::uint32_t ReadListFile(const char* path, std::uint8_t* buffer) {
 }
 
 void SaveListFile(const std::uint8_t* buffer, std::size_t length) {
-    if (!MakeParents(kCachedList)) return;
-    FILE* file = std::fopen(kPendingList, "wb");
+    const std::string cached = CachedList();
+    const std::string prev = PreviousList();
+    const std::string pending = PendingList();
+    if (!MakeParents(cached)) return;
+    FILE* file = std::fopen(pending.c_str(), "wb");
     if (!file) return;
     const bool written = std::fwrite(buffer, 1, length, file) == length;
     if (std::fclose(file) != 0 || !written) {
-        Host().remove_path(kPendingList);
+        Host().remove_path(pending.c_str());
         return;
     }
-    if (Exists(kCachedList)) {
-        Host().remove_path(kPreviousList);
-        if (Host().rename_path(kCachedList, kPreviousList) != 0) {
-            Host().remove_path(kPendingList);
+    if (Exists(cached)) {
+        Host().remove_path(prev.c_str());
+        if (Host().rename_path(cached.c_str(), prev.c_str()) != 0) {
+            Host().remove_path(pending.c_str());
             return;
         }
     }
-    if (Host().rename_path(kPendingList, kCachedList) != 0) {
-        Host().rename_path(kPreviousList, kCachedList);
-        Host().remove_path(kPendingList);
+    if (Host().rename_path(pending.c_str(), cached.c_str()) != 0) {
+        Host().rename_path(prev.c_str(), cached.c_str());
+        Host().remove_path(pending.c_str());
         return;
     }
-    Host().remove_path(kPreviousList);
+    Host().remove_path(prev.c_str());
 }
 
 // `path` replaced by `text` only once the new text is whole on the card:
@@ -209,7 +214,7 @@ bool FileCrc(const std::string& path, std::uint32_t& crc) {
 
 // What is at `card_path` ("apps/x/boot.dol") against the note's `recorded`.
 AppFileOnCard OnCard(const std::string& card_path, const AppRecordFile* recorded) {
-    const std::string full = "sd:/" + card_path;
+    const std::string full = StorageRoot() + card_path;
     rwp_path_info info;
     if (Host().path_info(full.c_str(), &info) != 0) return AppFileOnCard::Absent;
     if (info.is_directory || recorded == nullptr) return AppFileOnCard::NotOurs;
@@ -241,7 +246,7 @@ void PruneEmpty(const std::string& card_path, const std::string& top) {
         if (slash == std::string::npos) return;
         folder.resize(slash);
         if (folder.size() < top.size()) return;
-        if (Host().remove_path(("sd:/" + folder).c_str()) != 0) return;
+        if (Host().remove_path((StorageRoot() + folder).c_str()) != 0) return;
     }
 }
 
@@ -265,13 +270,13 @@ struct Move {
 
 // Where the old files wait while the new ones go in: the store's own
 // folder, under names no app uses, never next to the player's files.
-constexpr const char* kBackupFolder = "sd:/riftwii/apps/backup";
+std::string BackupFolder() { return StoreFolder() + "/backup"; }
 
 // A name in the backup folder that is not taken: a backup left by an
 // earlier failed install is someone's only copy, so it is never replaced.
 std::string FreeBackupName(const std::string& id, std::size_t& next) {
     for (;; ++next) {
-        const std::string name = std::string(kBackupFolder) + "/" + id + "-" + std::to_string(next) + ".bak";
+        const std::string name = BackupFolder() + "/" + id + "-" + std::to_string(next) + ".bak";
         if (!Exists(name)) {
             ++next;
             return name;
@@ -288,7 +293,7 @@ std::string Commit(const std::vector<Move>& moves, const std::string& own, const
     const bool fresh = !IsFolder(own);
     std::vector<std::string> backups;
     std::size_t next = 0;
-    bool ok = MakeParents(std::string(kBackupFolder) + "/");
+    bool ok = MakeParents(BackupFolder() + "/");
     for (std::size_t i = 0; ok && i < moves.size(); ++i) {
         const Move& move = moves[i];
         std::string backup;
@@ -343,7 +348,7 @@ std::string Commit(const std::vector<Move>& moves, const std::string& own, const
     std::string why = "the app's files could not be put in place";
     if (new_left.empty() && !old_left) return why + "; the old ones were put back";
     if (!new_left.empty()) why += "; some new files could not be removed, such as " + new_left;
-    if (old_left) why += std::string("; some old files could not be put back: they are in ") + kBackupFolder;
+    if (old_left) why += "; some old files could not be put back: they are in " + BackupFolder();
     return why;
 }
 
@@ -594,7 +599,7 @@ void Store::Refresh(std::size_t index) {
     const AppListing& app = *apps[index].listing;
     // Installed means its program is there: a folder left with only its
     // settings (a removal that kept them) is not.
-    const std::string own = std::string("sd:/apps/") + app.id;
+    const std::string own = StorageRoot() + "apps/" + app.id;
     const bool program = Exists(own + "/boot.dol") || Exists(own + "/boot.elf");
     // The note's start is enough here: its version and checksum come first
     // (a file line cut off at the end is left out).
@@ -676,8 +681,8 @@ void Store::Shutdown() {
 void Store::RunList() {
     // What a power cut in the middle of an install left: its download and
     // its staged files. Backups are kept: they may be someone's only copy.
-    Host().remove_path(kDownloadFile);
-    const std::string staging = std::string(kStoreFolder) + "/staging";
+    Host().remove_path(DownloadFile().c_str());
+    const std::string staging = StoreFolder() + "/staging";
     if (IsFolder(staging)) {
         RemoveTree(staging);
         Host().log("removed the staged files of an install that did not finish");
@@ -703,7 +708,7 @@ void Store::RunList() {
     if (offline) {
         // A working in-memory catalogue is newer than any fallback we would read from disk.
         if (!apps.empty()) return;
-        if (!valid(ReadListFile(kCachedList, list_buffer_)) && !valid(ReadListFile(kPreviousList, list_buffer_))) {
+        if (!valid(ReadListFile(CachedList().c_str(), list_buffer_)) && !valid(ReadListFile(PreviousList().c_str(), list_buffer_))) {
             if (job_error_.empty()) job_error_ = "Rift Store could not load a catalogue.";
             return;
         }
@@ -743,10 +748,11 @@ void Store::RunIcon() {
 void Store::RunInstall() {
     const AppListing& app = *apps[job_index_].listing;
     char error[200] = "";
-    const std::string own = std::string("sd:/apps/") + app.id;
-    const std::string staging = std::string(kStoreFolder) + "/staging";
+    const std::string own = StorageRoot() + "apps/" + app.id;
+    const std::string staging = StoreFolder() + "/staging";
+    const std::string dl_file = DownloadFile();
     const auto clean_up = [&] {
-        Host().remove_path(kDownloadFile);
+        Host().remove_path(dl_file.c_str());
         if (IsFolder(staging)) RemoveTree(staging);
     };
     // `why` is shown to the player; `logged`, when given, goes to the log
@@ -761,7 +767,7 @@ void Store::RunInstall() {
     };
     if (!Host().net_ready(error, sizeof(error))) return fail(error);
     clean_up();
-    if (!MakeParents(staging + "/")) return fail("the SD card's riftwii folder could not be written");
+    if (!MakeParents(staging + "/")) return fail("the storage device's riftwii folder could not be written");
 
     // Room for the download and its unpacked files side by side (an
     // update's old files are moved, not copied), and a megabyte to spare:
@@ -769,12 +775,12 @@ void Store::RunInstall() {
     const std::uint64_t needed = static_cast<std::uint64_t>(app.size) + app.unpacked_size + 1024u * 1024u;
     std::uint32_t free_kib = 0;
     if (RWP_HOST_HAS(&Host(), sd_free_kib) && Host().sd_free_kib(&free_kib) == 0) {
-        Host().log("%s needs %u KiB on the SD card, %u KiB are free", app.id, static_cast<unsigned>(needed / 1024u),
-                   static_cast<unsigned>(free_kib));
+        Host().log("%s needs %u KiB on the %s, %u KiB are free", app.id, static_cast<unsigned>(needed / 1024u),
+                   LiveStorageLabel(), static_cast<unsigned>(free_kib));
         if (static_cast<std::uint64_t>(free_kib) * 1024u < needed) {
             const std::uint64_t missing = needed - static_cast<std::uint64_t>(free_kib) * 1024u;
-            return fail(tr("The SD card is too full. Make {1} of room and try again.", SizeText(missing)),
-                        "the SD card is too full");
+            return fail(tr("The {1} is too full. Make {2} of room and try again.", LiveStorageLabel(), SizeText(missing)),
+                        "storage is too full");
         }
     }
 
@@ -782,11 +788,11 @@ void Store::RunInstall() {
     progress.SetStage(InstallStage::Download);
     std::uint8_t digest[32];
     const auto downloaded = [](std::uint32_t done, void* arg) { static_cast<Store*>(arg)->progress.SetDone(done); };
-    if (!Host().http_download(app.url, kDownloadFile, app.size, digest, downloaded, this, error, sizeof(error)))
+    if (!Host().http_download(app.url, dl_file.c_str(), app.size, digest, downloaded, this, error, sizeof(error)))
         return fail(Stopped() ? "stopped" : error);
     progress.SetStage(InstallStage::Check);
     rwp_path_info downloaded_file{};
-    if (Host().path_info(kDownloadFile, &downloaded_file) != 0 || downloaded_file.is_directory ||
+    if (Host().path_info(dl_file.c_str(), &downloaded_file) != 0 || downloaded_file.is_directory ||
         downloaded_file.size != app.size || Hex(digest, sizeof(digest)) != app.sha256)
         return fail("the download is not the file the app list approved (it may have been changed)");
 
@@ -798,12 +804,12 @@ void Store::RunInstall() {
     if (app.format == AppFormat::Dol) {
         progress.Set(InstallStage::Unpack, 0, 1);
         std::uint32_t crc = 0;
-        if (!FileCrc(kDownloadFile, crc)) return fail("the download could not be read back");
-        moves.push_back({kDownloadFile, own + "/boot.dol"});
+        if (!FileCrc(dl_file, crc)) return fail("the download could not be read back");
+        moves.push_back({dl_file, own + "/boot.dol"});
         new_files.push_back({std::string("apps/") + app.id + "/boot.dol", app.size, crc});
         progress.Set(InstallStage::Unpack, 1, 1);
     } else {
-        FILE* zip = std::fopen(kDownloadFile, "rb");
+        FILE* zip = std::fopen(dl_file.c_str(), "rb");
         if (!zip) return fail("the download could not be read back");
         const ZipReadAt read = [&](std::uint64_t offset, std::uint8_t* out, std::size_t bytes) {
             return fseeko(zip, static_cast<off_t>(offset), SEEK_SET) == 0 && std::fread(out, 1, bytes, zip) == bytes;
@@ -828,7 +834,7 @@ void Store::RunInstall() {
             FILE* out = std::fopen(staged.c_str(), "wb");
             if (!out) {
                 std::fclose(zip);
-                return fail("a file could not be written to the SD card");
+                return fail("a file could not be written to storage");
             }
             bool write_failed = false;
             // Stop is heard inside a file too, so a big one does not hold it up.
@@ -842,9 +848,9 @@ void Store::RunInstall() {
             if (Stopped() || !unpacked || !closed) {
                 std::fclose(zip);
                 if (Stopped()) return fail("stopped");
-                return fail(write_failed || !closed ? "the SD card could not be written (is it full?)" : why);
+                return fail(write_failed || !closed ? "storage could not be written (is it full?)" : why);
             }
-            moves.push_back({staged, "sd:/" + plan[i].path});
+            moves.push_back({staged, StorageRoot() + plan[i].path});
             new_files.push_back({plan[i].path, entries[plan[i].entry].unpacked_size, entries[plan[i].entry].crc});
             progress.SetDone(static_cast<std::uint32_t>(i + 1));
         }
@@ -859,7 +865,7 @@ void Store::RunInstall() {
     const Note old_note = ReadRecord(app, old_record);
     if (old_note == Note::Unreadable)
         return fail("the store's note of this app could not be read, so nothing was changed",
-                    "its note in sd:/riftwii/apps could not be read");
+                    "its note in riftwii/apps could not be read");
     const bool has_old = old_note == Note::Read;
     std::vector<Move> placed;
     std::vector<AppRecordFile> listed;
@@ -868,7 +874,7 @@ void Store::RunInstall() {
         const AppRecordFile* before = has_old ? app_record_find(old_record, path) : nullptr;
         const AppFileOnCard on_card = OnCard(path, before);
         if (!app_install_replaces(app, path, on_card, has_old ? &old_record : nullptr)) {
-            Host().log("%s: kept sd:/%s (%s)", app.id, path.c_str(),
+            Host().log("%s: kept %s%s (%s)", app.id, LiveStorageRoot(), path.c_str(),
                        on_card == AppFileOnCard::Changed ? "changed since it was installed" : "not put there by the store");
             if (before != nullptr) listed.push_back(*before);
             continue;
@@ -896,7 +902,7 @@ void Store::RunInstall() {
     const std::string note_staged = staging + "/note.part";
     FILE* note = std::fopen(note_staged.c_str(), "wb");
     const bool noted = note && std::fwrite(record.data(), 1, record.size(), note) == record.size();
-    if ((note && std::fclose(note) != 0) || !noted) return fail("the SD card could not be written (is it full?)");
+    if ((note && std::fclose(note) != 0) || !noted) return fail("storage could not be written (is it full?)");
     moves.push_back({note_staged, RecordPath(app)});
 
     // Stop and the move in race here; whichever takes the gate first wins.
@@ -921,7 +927,7 @@ void Store::RunRemove() {
     if (note == Note::Unreadable) {
         // Without it the store cannot tell its files from the app's saves.
         job_error_ = "the store's note of this app could not be read, so nothing was removed";
-        Host().log("%s was not removed: its note in sd:/riftwii/apps could not be read", app.id);
+        Host().log("%s was not removed: its note in riftwii/apps could not be read", app.id);
         return;
     }
     const bool has_record = note == Note::Read;
@@ -936,24 +942,24 @@ void Store::RunRemove() {
     std::string not_removed;
     for (const std::string& path : app_remove_files(app, has_record ? &record : nullptr, on_card)) {
         const std::string top = AppTop(app, path);
-        if (top.empty() || !Exists("sd:/" + path)) continue;
-        if (Host().remove_path(("sd:/" + path).c_str()) != 0) {
+        if (top.empty() || !Exists(StorageRoot() + path)) continue;
+        if (Host().remove_path((StorageRoot() + path).c_str()) != 0) {
             if (not_removed.empty()) not_removed = path;
             continue;
         }
         PruneEmpty(path, top);
     }
     if (!not_removed.empty()) {
-        Host().log("%s: sd:/%s could not be removed", app.id, not_removed.c_str());
+        Host().log("%s: %s%s could not be removed", app.id, LiveStorageRoot(), not_removed.c_str());
         job_error_ = "some of its files could not be removed";
         return;
     }
     // What is left of the app: its own folder (settings it wrote there),
     // its data folders.
     job_leftovers_.clear();
-    if (IsFolder(std::string("sd:/apps/") + app.id)) job_leftovers_.push_back(std::string("sd:/apps/") + app.id);
+    if (IsFolder(StorageRoot() + "apps/" + app.id)) job_leftovers_.push_back(StorageRoot() + "apps/" + app.id);
     for (std::uint8_t i = 0; i < app.data_folder_count; ++i) {
-        const std::string data = std::string("sd:/") + app.data_folders[i];
+        const std::string data = StorageRoot() + app.data_folders[i];
         if (IsFolder(data) && HasEntries(data)) job_leftovers_.push_back(data);
     }
     if (job_leftovers_.empty()) {
@@ -969,8 +975,8 @@ void Store::RunRemove() {
 
 void Store::RunRemoveData() {
     const AppListing& app = *apps[job_index_].listing;
-    std::vector<std::string> folders{std::string("sd:/apps/") + app.id};
-    for (std::uint8_t i = 0; i < app.data_folder_count; ++i) folders.push_back(std::string("sd:/") + app.data_folders[i]);
+    std::vector<std::string> folders{StorageRoot() + "apps/" + app.id};
+    for (std::uint8_t i = 0; i < app.data_folder_count; ++i) folders.push_back(StorageRoot() + app.data_folders[i]);
     for (const std::string& folder : folders) {
         if (IsFolder(folder) && !RemoveTree(folder)) {
             job_error_ = "some of its files could not be removed";

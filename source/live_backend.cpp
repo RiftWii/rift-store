@@ -9,9 +9,11 @@
 #include <gccore.h>
 #include <ogc/cache.h>
 #include <ogc/lwp.h>
+#include <ogc/usbstorage.h>
 #include <sdcard/wiisd_io.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -37,6 +39,10 @@ bool icon_used[kIconSlots];
 appstore::Store store;
 std::vector<std::size_t> visible;
 bool mounted = false;
+bool sd_mounted = false;
+bool usb_mounted = false;
+bool prefer_usb = false;
+bool active_usb = false;
 bool stopping = false;
 std::atomic<bool> space_known{false};
 std::atomic<std::uint32_t> space_kib{0};
@@ -81,7 +87,7 @@ std::int32_t RenamePath(const char* from, const char* to) {
 
 std::int32_t FreeKiB(std::uint32_t* out) {
     struct statvfs info;
-    if (!mounted || statvfs("sd:/", &info) != 0) return -1;
+    if (!mounted || statvfs(LiveStorageRoot(), &info) != 0) return -1;
     const std::uint64_t free = (static_cast<std::uint64_t>(info.f_bavail) * info.f_frsize) / 1024;
     *out = static_cast<std::uint32_t>(std::min<std::uint64_t>(free, UINT32_MAX));
     return 0;
@@ -306,8 +312,86 @@ void ReleaseStoreMem2(void* begin, void* end) {
     if (StoreMem2Low() == end) SYS_SetArena2Lo(begin);
 }
 
+static bool TryMountUSB() {
+    if (usb_mounted) return true;
+    if (fatMountSimple("usb", &__io_usbstorage)) {
+        usb_mounted = true;
+        return true;
+    }
+    usleep(250000);
+    if (fatMountSimple("usb", &__io_usbstorage)) {
+        usb_mounted = true;
+        return true;
+    }
+    return false;
+}
+
+static bool TryMountSD() {
+    if (sd_mounted) return true;
+    if (fatMountSimple("sd", &__io_wiisd)) {
+        sd_mounted = true;
+        return true;
+    }
+    return false;
+}
+
+void LiveSetLaunchPath(const char* argv0) {
+    if (!argv0) return;
+    if (std::strncmp(argv0, "usb:", 4) == 0 || std::strncmp(argv0, "usb1:", 5) == 0) {
+        prefer_usb = true;
+    }
+}
+
+const char* LiveStorageRoot() { return active_usb ? "usb:/" : "sd:/"; }
+const char* LiveStorageDevice() { return active_usb ? "usb:" : "sd:"; }
+const char* LiveStorageLabel() { return active_usb ? "USB drive" : "SD card"; }
+bool LiveStorageIsUSB() { return active_usb; }
+
+bool LiveMountStorage() {
+    if (mounted) return true;
+    if (prefer_usb) {
+        if (TryMountUSB()) {
+            active_usb = true;
+            mounted = true;
+            return true;
+        }
+        if (TryMountSD()) {
+            active_usb = false;
+            mounted = true;
+            return true;
+        }
+    } else {
+        if (TryMountSD()) {
+            active_usb = false;
+            mounted = true;
+            return true;
+        }
+        if (TryMountUSB()) {
+            active_usb = true;
+            mounted = true;
+            return true;
+        }
+    }
+    mounted = false;
+    return false;
+}
+
+void LiveUnmountStorage() {
+    if (usb_mounted) {
+        fatUnmount("usb:");
+        __io_usbstorage.shutdown();
+        usb_mounted = false;
+    }
+    if (sd_mounted) {
+        fatUnmount("sd:");
+        __io_wiisd.shutdown();
+        sd_mounted = false;
+    }
+    mounted = false;
+}
+
 void LiveInit() {
-    mounted = fatMountSimple("sd", &__io_wiisd);
+    LiveMountStorage();
     set_thread_identity(CurrentThread);
     EntropyStart();
     if (!try_reserve(visible, 8) || !store.InitMemory()) {
@@ -319,7 +403,7 @@ void LiveInit() {
 }
 
 void LiveRefresh() {
-    if (!mounted) mounted = fatMountSimple("sd", &__io_wiisd);
+    LiveMountStorage();
     store.StartList();
 }
 
@@ -429,7 +513,7 @@ bool LiveHasSD() { return mounted; }
 
 bool LiveCheckStorage() {
     if (LiveBusy()) return false;
-    if (!mounted) mounted = fatMountSimple("sd", &__io_wiisd);
+    LiveMountStorage();
     space_known.store(false, std::memory_order_relaxed);
     return mounted && StartBackground(CheckStorage, nullptr) == 0;
 }
@@ -440,28 +524,32 @@ bool LiveFreeKiB(u32* result) {
     return true;
 }
 
-constexpr const char* kPreferences = "sd:/riftwii/rift-store/preferences";
-
 bool LiveSavePreferences(u8 flags) {
-    if (!mounted || MakeDirectory("sd:/riftwii") || MakeDirectory("sd:/riftwii/rift-store")) return false;
-    const char* pending = "sd:/riftwii/rift-store/preferences.tmp";
-    FILE* file = std::fopen(pending, "wb");
+    if (!mounted) return false;
+    const std::string root = LiveStorageRoot();
+    const std::string dir1 = root + "riftwii";
+    const std::string dir2 = dir1 + "/rift-store";
+    const std::string prefs = dir2 + "/preferences";
+    const std::string pending = dir2 + "/preferences.tmp";
+    if (MakeDirectory(dir1.c_str()) || MakeDirectory(dir2.c_str())) return false;
+    FILE* file = std::fopen(pending.c_str(), "wb");
     if (!file) return false;
     const bool written = std::fputc(flags, file) != EOF;
     if (std::fclose(file) != 0 || !written) {
-        std::remove(pending);
+        std::remove(pending.c_str());
         return false;
     }
     // libfat does not replace a destination on rename.
-    if (std::rename(pending, kPreferences) == 0) return true;
-    if (std::remove(kPreferences) == 0 && std::rename(pending, kPreferences) == 0) return true;
-    std::remove(pending);
+    if (std::rename(pending.c_str(), prefs.c_str()) == 0) return true;
+    if (std::remove(prefs.c_str()) == 0 && std::rename(pending.c_str(), prefs.c_str()) == 0) return true;
+    std::remove(pending.c_str());
     return false;
 }
 
 u8 LiveLoadPreferences() {
+    const std::string prefs = std::string(LiveStorageRoot()) + "riftwii/rift-store/preferences";
     u8 flags;
-    return Read(kPreferences, 0, &flags, 1) == 1 && (flags & 0xe0) == 0 ? flags : 3;
+    return Read(prefs.c_str(), 0, &flags, 1) == 1 && (flags & 0xe0) == 0 ? flags : 3;
 }
 
 bool LiveQR(const char* url, u8* modules, unsigned* size) {

@@ -1484,7 +1484,8 @@ static void PumpStore(Store *store) {
     }
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc > 0 && argv && argv[0]) LiveSetLaunchPath(argv[0]);
     if (!DrawInit()) return EXIT_FAILURE;
     WPAD_Init();
     for (s32 channel = WPAD_CHAN_0; channel <= WPAD_CHAN_3; ++channel) ConfigureRemote(channel);

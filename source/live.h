@@ -20,6 +20,13 @@ typedef struct {
     const char *message;
 } JobResult;
 
+void LiveSetLaunchPath(const char *argv0);
+const char *LiveStorageRoot(void);
+const char *LiveStorageDevice(void);
+const char *LiveStorageLabel(void);
+bool LiveStorageIsUSB(void);
+bool LiveMountStorage(void);
+void LiveUnmountStorage(void);
 void LiveInit(void);
 void LiveRefresh(void);
 void LivePump(u32 frame);

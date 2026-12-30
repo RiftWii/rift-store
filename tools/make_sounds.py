@@ -3,7 +3,14 @@
 
 """Synthesize short, original storefront UI cues as aligned mono PCM."""
 
-from itertools import batched
+try:
+    from itertools import batched
+except ImportError:
+    from itertools import islice
+    def batched(iterable, n):
+        it = iter(iterable)
+        while batch := tuple(islice(it, n)):
+            yield batch
 from math import exp, sin, tau
 from pathlib import Path
 import sys
