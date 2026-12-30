@@ -3,7 +3,14 @@
 
 """Build Rift Store's fixed GX artwork and glyph atlas."""
 
-from itertools import batched
+try:
+    from itertools import batched
+except ImportError:
+    from itertools import islice
+    def batched(iterable, n):
+        it = iter(iterable)
+        while batch := tuple(islice(it, n)):
+            yield batch
 from pathlib import Path
 import sys
 
@@ -89,7 +96,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     letters = set(chr(code) for code in range(32, 127))
     letters.update((root / "assets/glyphs.txt").read_text(encoding="utf-8").strip())
-    font = ImageFont.truetype(root / "assets/rounded.ttf", 32)
+    font = ImageFont.truetype(str(root / "assets/rounded.ttf"), 32)
     atlas, glyphs = font_atlas(font, sorted(letters))
     mark = Image.open(root / "assets/mark.png").convert("RGBA")
     brand = brand_image(root / "assets/rounded.ttf")
@@ -98,7 +105,7 @@ def main():
     sky = Image.open(root / "assets/sky.png").convert("RGB").resize((640, 480), Image.Resampling.LANCZOS)
     icon = Image.new("RGBA", (128, 48))
     icon.alpha_composite(mark.resize((48, 48), Image.Resampling.LANCZOS), (1, 0))
-    icon_font = ImageFont.truetype(root / "assets/rounded.ttf", 15)
+    icon_font = ImageFont.truetype(str(root / "assets/rounded.ttf"), 15)
     icon_draw = ImageDraw.Draw(icon)
     for offset, color in [((50, 24), "#202750"), ((49, 23), "#f0f7ff")]:
         icon_draw.text(offset, "Rift Store", font=icon_font, fill=color, anchor="lm")

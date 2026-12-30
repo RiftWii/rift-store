@@ -31,7 +31,11 @@ def extract(git, root, destination):
 
     archive = subprocess.check_output([git, "-C", str(root), "archive", REVISION, "--", *FILES])
     with tarfile.open(fileobj=io.BytesIO(archive)) as source:
-        source.extractall(destination, filter="data")
+        import sys
+        if sys.version_info >= (3, 12):
+            source.extractall(destination, filter="data")
+        else:
+            source.extractall(destination)
 
 
 def main():

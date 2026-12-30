@@ -62,6 +62,7 @@ typedef struct {
     Confirmation confirmation;
     bool confirm_choice;
     bool updates_only, vWii, queued, retry;
+    bool finding_storage;   // before the list: the SD card or the USB drive
     bool controllers_known; // the list says which controllers its apps work with
     unsigned generation, frame, keyboard, settings, matches, job_app, search_resume;
     unsigned queue_at, queue_count;
@@ -227,7 +228,7 @@ static void DrawHome(const Store *store) {
         Card(SAFE, 155, ScreenWidth() - SAFE * 2, 245, false, 0);
         if (state == CATALOGUE_LOADING) {
             LoadingRing(center, 240, 21, store->now);
-            Center("Getting the catalogue…", center, 302, 22, ScreenWidth() - 100, look->ink);
+            Center(store->finding_storage ? "Looking for an SD card or USB drive…" : "Getting the catalogue…", center, 302, 22, ScreenWidth() - 100, look->ink);
         } else if (state == CATALOGUE_FAILED) {
             Center("The catalogue could not be loaded.", center, 213, 22, ScreenWidth() - 100, look->ink);
             Paragraph(LiveCatalogueError(), SAFE + 22, 248, 18, ScreenWidth() - SAFE * 2 - 44, 3, look->sub);
@@ -274,8 +275,9 @@ static const char *AppStateLabel(unsigned app) {
 }
 
 static const char *PrimaryAction(unsigned app) {
-    static const char *const labels[] = {"Install to SD", "Open app", "Update on SD", "Replace app", ""};
-    return labels[LiveInstallState(app)];
+    static const char *const card_labels[] = {"Install to SD", "Open app", "Update on SD", "Replace app", ""};
+    static const char *const drive_labels[] = {"Install to USB", "Open app", "Update on USB", "Replace app", ""};
+    return (LiveStorageIsUSB() ? drive_labels : card_labels)[LiveInstallState(app)];
 }
 
 static bool CanRemove(unsigned app) {
@@ -436,7 +438,7 @@ static void ActionButton(const char *text, float x, float width, bool active) {
 
 static void DrawInstallProgress(const Store *store, float x, float width) {
     static const char *const stages[] = {"Downloading package", "Verifying package", "Unpacking files",
-                                        "Finishing on SD", "Completed", "Failed", "Cancelled"};
+                                        "Finishing", "Completed", "Failed", "Cancelled"};
     static const char *const steps[] = {"Download", "Verify", "Unpack", "Write"};
     const JobProgress progress = LiveProgress();
     const unsigned stage = progress.stage;
@@ -538,7 +540,7 @@ static void DrawDetails(const Store *store) {
     if (has_newer) ActionButton("Newer app", SAFE + 405, 124, false);
     if (store->message[0]) Text(store->message, SAFE, 420, 17, width, look->sub);
     else if (store->vWii && !(app->platforms & 2)) Text("Wii only", SAFE, 420, 18, width, look->sub);
-    else if (!LiveHasSD()) Text("Insert an SD card, then refresh in Settings.", SAFE, 420, 17, width, look->sub);
+    else if (!LiveHasStorage()) Text("Insert an SD card or USB drive, then refresh in Settings.", SAFE, 420, 17, width, look->sub);
     float x = Hint(SAFE + 6, "B", "Back");
     if (*action) x = Hint(x, "A", action);
     x = Hint(x, "1", "Source");
@@ -589,9 +591,9 @@ static void DrawSettings(const Store *store) {
         "Reduce motion", "Theme", "Downloads", "Storage"
     };
     char disk[48];
-    snprintf(disk, sizeof(disk), "%s", LiveHasSD() ? "SD card" : "SD card unavailable");
+    snprintf(disk, sizeof(disk), "%s", LiveHasStorage() ? LiveStorageLabel() : "No SD card or USB drive");
     u32 free_kib;
-    if (LiveFreeKiB(&free_kib)) snprintf(disk, sizeof(disk), "SD card · %.0f MiB free", free_kib / 1024.0);
+    if (LiveFreeKiB(&free_kib)) snprintf(disk, sizeof(disk), "%s · %.0f MiB free", LiveStorageLabel(), free_kib / 1024.0);
     const char *const values[] = {
         LiveCatalogueState() == CATALOGUE_LOADING ? "Checking…" : LiveOffline() ? "Offline" : "",
         store->controllers_known || LiveCatalogueState() != CATALOGUE_READY ?
@@ -681,7 +683,8 @@ static void DrawConfirmation(const Store *store) {
     switch (store->confirmation) {
         case REPLACE:
             title = "Replace this app?";
-            description = "Rift Store will replace the existing app on the SD card.";
+            snprintf(summary, sizeof(summary), "Rift Store will replace the existing app on the %s.", LiveStorageLabel());
+            description = summary;
             proceed = "Replace app";
             break;
         case WII_ONLY:
@@ -695,7 +698,9 @@ static void DrawConfirmation(const Store *store) {
             break;
         case ERASE_DATA:
             title = "Keep saves and settings?";
-            description = "The app was removed. You can keep its data or erase it from the SD card.";
+            snprintf(summary, sizeof(summary), "The app was removed. You can keep its data or erase it from the %s.",
+                     LiveStorageLabel());
+            description = summary;
             safe = "Keep data";
             proceed = "Erase data";
             break;
@@ -708,7 +713,8 @@ static void DrawConfirmation(const Store *store) {
                 ++count;
                 bytes += AppAt(i).bytes;
             }
-            snprintf(summary, sizeof(summary), "%u updates · %.1f MiB to download · SD card", count, bytes / 1048576.0);
+            snprintf(summary, sizeof(summary), "%u updates · %.1f MiB to download · %s", count, bytes / 1048576.0,
+                     LiveStorageLabel());
             description = summary;
             proceed = "Update all";
             break;
@@ -894,8 +900,8 @@ static bool Compatible(const Store *store, unsigned index) {
 }
 
 static bool BeginJob(Store *store, unsigned index, Operation job, bool erase) {
-    if (!LiveHasSD()) {
-        Message(store, "Insert an SD card and refresh the catalogue.");
+    if (!LiveHasStorage()) {
+        Message(store, "Insert an SD card or USB drive and refresh the catalogue.");
         return false;
     }
     if (store->job || !(job == INSTALLING ? LiveStartInstall(index) : LiveStartRemove(index, erase))) {
@@ -1021,7 +1027,7 @@ static void ChangeSetting(Store *store, unsigned keys) {
     if (store->settings == SET_REFRESH) {
         RefreshCatalogue(store);
     } else if (store->settings == SET_STORAGE) {
-        Message(store, LiveCheckStorage() ? "" : "Could not check the SD card right now.");
+        Message(store, LiveCheckStorage() ? "" : "Could not check the storage right now.");
     } else if (store->settings == SET_DOWNLOADS) {
         OpenDownloads(store);
     } else {
@@ -1452,7 +1458,10 @@ static void PumpStore(Store *store) {
         store->job = IDLE;
         store->retry = !result.ok && !result.removed && LiveProgress().stage != LIVE_CANCELLED;
         if (result.ok) {
-            Message(store, result.removed ? "App removed from the SD card." : "App is ready on the SD card.");
+            char done[64];
+            snprintf(done, sizeof(done), result.removed ? "App removed from the %s." : "App is ready on the %s.",
+                     LiveStorageLabel());
+            Message(store, done);
             SoundPlay(result.removed ? CUE_REMOVE_DONE : CUE_COMPLETE);
         } else {
             const char *reason = result.message;
@@ -1484,15 +1493,36 @@ static void PumpStore(Store *store) {
     }
 }
 
-int main(void) {
+// An SD card is there at once. A USB drive can need a few seconds before the
+// Wii lists it, so the store looks for one for a while before it goes on.
+static void FindStorage(Store *store) {
+    enum { WAIT_MS = 5000, LOOK_AGAIN_MS = 250 };
+    if (LiveMountStorage(false)) return;
+    store->finding_storage = true;
+    const u32 started = (u32)ticks_to_millisecs(gettime());
+    u32 looked = started;
+    do {
+        store->now = (u32)ticks_to_millisecs(gettime());
+        Render(store);
+        if (store->now - looked < LOOK_AGAIN_MS) continue;
+        if (LiveMountStorage(false)) break;
+        looked = (u32)ticks_to_millisecs(gettime());
+    } while (store->now - started < WAIT_MS);
+    LiveMountStorage(true);
+    store->finding_storage = false;
+}
+
+int main(int argc, char **argv) {
+    if (argc > 0 && argv) LiveSetLaunchPath(argv[0]);
     if (!DrawInit()) return EXIT_FAILURE;
     WPAD_Init();
     for (s32 channel = WPAD_CHAN_0; channel <= WPAD_CHAN_3; ++channel) ConfigureRemote(channel);
     PAD_Init();
+    Store store = {0};
+    FindStorage(&store);
     LiveInit();
     SystemExitInit();
 
-    Store store = {0};
     store.preferences = LiveLoadPreferences();
     ApplyLook(&store);
     SoundSettings(store.preferences & PREF_EFFECTS, store.preferences & PREF_MUSIC);

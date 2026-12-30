@@ -1,6 +1,6 @@
 # Rift Store
 
-Rift Store is a standalone Wii homebrew app. Browse the live [RiftWii catalogue](https://riftwii.com/store/apps.json), search for homebrew, and install, update, open, or remove apps on an SD card.
+Rift Store is a standalone Wii homebrew app. Browse the live [RiftWii catalogue](https://riftwii.com/store/apps.json), search for homebrew, and install, update, open, or remove apps on an SD card or a FAT32 USB drive.
 
 ![Rift Store's widescreen Games catalogue with horizontal app banners under a starry sky](docs/screenshots/catalogue.png)
 
@@ -12,7 +12,9 @@ Rift Store is a standalone Wii homebrew app. Browse the live [RiftWii catalogue]
 
 ## Install
 
-Extract the distribution ZIP to the root of the SD card. Open **Rift Store** in the Homebrew Channel. The executable is `sd:/apps/rift-store/boot.dol`.
+Extract the distribution ZIP to the root of the SD card or USB drive. Open **Rift Store** in the Homebrew Channel. The executable is `apps/rift-store/boot.dol`.
+
+Rift Store works on one device at a time. It uses the SD card, or a USB drive formatted as FAT32 when there is no card. Opened from a USB drive in the Homebrew Channel, it uses that drive even with a card in the Wii. The paths below start with `sd:`; on a USB drive they start with `usb:`.
 
 Rift Store fetches the catalogue each time it starts. Select **Settings > Refresh catalogue** to check again while the app is open. Additions and updates from [RiftWii/store](https://github.com/RiftWii/store) reach the store without a new DOL. If the fetch fails, Rift Store uses the last readable catalogue on the card. Browse and manage installed apps offline. Package downloads and uncached banner artwork require an internet connection.
 
@@ -36,17 +38,17 @@ Only the first Wii Remote and GameCube port respond to controls. Wii Remotes 2�
 - Banners load as their tiles become visible. Browse uses a 3×2 app grid at 4:3 or a 4×2 grid at 16:9, following the Wii's Screen setting. Text and controls sit inside the 5% overscan margin. Search and the Classic/GameCube controller filter use the same catalogue. The filter does nothing while the catalogue lists no controllers.
 - App details list version, author, consoles, controllers, download size, and the project and package URLs. Short project URLs have a QR code. Wii-only packages ask before installation on Wii U in Wii mode.
 - My Apps detects existing programs and shared RiftWii receipts. Updates can be installed individually or queued under **Update all**. A manual installation asks before replacement. Formats other than ZIP or DOL link to their project for PC use.
-- Packages stream to SD with bounded buffers and are checked against the catalogue's size and SHA-256 before extraction. Installation validates the ZIP path plan, stages the files and receipt, and commits with rollback. Cancel stops the job before commit. Remove preserves changed files and offers to keep or erase remaining app data.
-- Installed apps live in `sd:/apps/<id>/`. Install receipts are shared with RiftWii at `sd:/riftwii/apps/<id>.txt`. Rift Store keeps its catalogue and preferences under `sd:/riftwii/rift-store/`.
+- Packages stream to the card or drive with bounded buffers and are checked against the catalogue's size and SHA-256 before extraction. Installation validates the ZIP path plan, stages the files and receipt, and commits with rollback. Cancel stops the job before commit. Remove preserves changed files and offers to keep or erase remaining app data.
+- Installed apps live in `sd:/apps/<id>/`. Install receipts are shared with RiftWii at `sd:/riftwii/apps/<id>.txt`; RiftWii reads those on the SD card only. Rift Store keeps its catalogue and preferences under `sd:/riftwii/rift-store/`.
 - **Open app** loads supported Wii DOL and ELF programs. Use the Homebrew Channel for apps that need a loader-specific environment or a boot layout the built-in launcher does not support.
 
 ## Themes
 
-Rift Store has the look of the RiftWii theme: a starry sky and navy panels. **Settings > Theme** switches to **Light**, the look of earlier versions, and back. Your choice is kept on the SD card.
+Rift Store has the look of the RiftWii theme: a starry sky and navy panels. **Settings > Theme** switches to **Light**, the look of earlier versions, and back. Your choice is kept on the card or drive.
 
 ## Music
 
-Place a tag-free stereo MP3 at `sd:/apps/rift-store/music.mp3` for looping background music. The file is streamed from SD. Music and sound effects can be toggled independently in Settings.
+Place a tag-free stereo MP3 at `sd:/apps/rift-store/music.mp3` for looping background music. The file is streamed from the card or drive. Music and sound effects can be toggled independently in Settings.
 
 ## Build
 

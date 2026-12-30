@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 RiftWii contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "live.h"
 #include "sound.h"
 
 #include <asndlib.h>
@@ -52,7 +53,9 @@ void SoundInit(void) {
     }
     ASND_Init();
     ASND_Pause(0);
-    music_file = fopen("sd:/apps/rift-store/music.mp3", "rb");
+    char music_path[64];
+    snprintf(music_path, sizeof(music_path), "%sapps/rift-store/music.mp3", LiveStorageRoot());
+    music_file = fopen(music_path, "rb");
     if (music_file) {
         MP3Player_Init();
         MP3Player_Volume(music_enabled ? 52 : 0);
