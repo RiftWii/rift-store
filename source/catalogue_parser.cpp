@@ -456,15 +456,11 @@ bool app_download_url_ok(const std::string& url) { return web_url_ok(url, 300, t
 bool app_page_url_ok(const std::string& url) { return web_url_ok(url, 200, false); }
 
 bool app_icon_url_ok(const std::string& url) {
-    // The first list's addresses (/apps/icons/) are left out on purpose: a copy
-    // of it that 1.0.1 saved still names apps the store has taken off since.
-    constexpr const char* legacy = "https://riftwii.github.io/store/icons/";
-    constexpr const char* canonical = "https://riftwii.com/store/icons/";
-    const auto under = [&](const char* base) {
-        const auto length = std::strlen(base);
-        return url.size() > length && url.compare(0, length, base) == 0;
-    };
-    return (under(legacy) || under(canonical)) && web_url_ok(url, 200, false) &&
+    // The earlier lists' addresses (riftwii.github.io) are left out on purpose:
+    // a copy that an older Rift Store saved still names apps the store has
+    // taken off since.
+    const std::string icons = "https://apps.riftwii.com/icons/";
+    return url.size() > icons.size() && url.compare(0, icons.size(), icons) == 0 && web_url_ok(url, 200, false) &&
            url.find('?') == std::string::npos;
 }
 

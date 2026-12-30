@@ -1,6 +1,6 @@
 # Rift Store
 
-Rift Store is a standalone Wii homebrew app. Browse the live [RiftWii catalogue](https://riftwii.com/store/apps.json), search for homebrew, and install, update, open, or remove apps on an SD card or a FAT32 USB drive.
+Rift Store is a standalone Wii homebrew app. Browse the live [RiftWii catalogue](https://apps.riftwii.com/apps.json), search for homebrew, and install, update, open, or remove apps on an SD card or a FAT32 USB drive.
 
 ![Rift Store's widescreen Games catalogue with horizontal app banners under a starry sky](docs/screenshots/catalogue.png)
 

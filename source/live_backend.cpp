@@ -183,13 +183,11 @@ std::int32_t HttpGet(const char* url, std::uint8_t* buffer, std::uint32_t capaci
                      char* error, std::uint32_t error_bytes) {
     const bool catalogue = std::strcmp(url, kAppListUrl) == 0;
     const std::string_view address(url);
-    constexpr std::string_view legacy = "https://riftwii.github.io/store/icons/";
-    constexpr std::string_view canonical = "https://riftwii.com/store/icons/";
+    constexpr std::string_view icons = "https://apps.riftwii.com/icons/";
     std::string request;
     // The pinned core's kAppListUrl is the list's old address: it only marks the request here.
-    if (catalogue) request = "https://riftwii.com/store/apps.json";
-    else if (address.compare(0, legacy.size(), legacy) == 0) request = std::string(canonical) + (url + legacy.size());
-    else if (address.compare(0, canonical.size(), canonical) == 0) request = url;
+    if (catalogue) request = "https://apps.riftwii.com/apps.json";
+    else if (address.compare(0, icons.size(), icons) == 0) request = url;
     else {
         Error(error, error_bytes, "The icon address is outside RiftWii's catalogue.");
         return 0;
