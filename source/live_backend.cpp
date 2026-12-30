@@ -13,7 +13,6 @@
 #include <sdcard/wiisd_io.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -72,7 +71,7 @@ std::int32_t Read(const char* path, std::uint32_t offset, void* data, std::uint3
 }
 
 // devkitPPC's mkdir and rename don't check that the path's device exists:
-// without an SD card "sd:/" is none, and they jump through whatever lies in
+// without a card or a drive "sd:/" is none, and they jump through whatever lies in
 // front of the device table. That ended the app right after the list came in.
 std::int32_t MakeDirectory(const char* path) {
     if (!mounted) return -1;
@@ -313,67 +312,36 @@ void ReleaseStoreMem2(void* begin, void* end) {
 }
 
 static bool TryMountUSB() {
-    if (usb_mounted) return true;
-    if (fatMountSimple("usb", &__io_usbstorage)) {
-        usb_mounted = true;
-        return true;
-    }
-    usleep(250000);
-    if (fatMountSimple("usb", &__io_usbstorage)) {
-        usb_mounted = true;
-        return true;
-    }
-    return false;
+    if (!usb_mounted) usb_mounted = fatMountSimple("usb", &__io_usbstorage);
+    return usb_mounted;
 }
 
 static bool TryMountSD() {
-    if (sd_mounted) return true;
-    if (fatMountSimple("sd", &__io_wiisd)) {
-        sd_mounted = true;
-        return true;
-    }
-    return false;
+    if (!sd_mounted) sd_mounted = fatMountSimple("sd", &__io_wiisd);
+    return sd_mounted;
 }
 
 void LiveSetLaunchPath(const char* argv0) {
-    if (!argv0) return;
-    if (std::strncmp(argv0, "usb:", 4) == 0 || std::strncmp(argv0, "usb1:", 5) == 0) {
-        prefer_usb = true;
-    }
+    // The Homebrew Channel gives "usb:/apps/...", some loaders "usb1:/...".
+    prefer_usb = argv0 && std::strncmp(argv0, "usb", 3) == 0;
 }
 
 const char* LiveStorageRoot() { return active_usb ? "usb:/" : "sd:/"; }
-const char* LiveStorageDevice() { return active_usb ? "usb:" : "sd:"; }
 const char* LiveStorageLabel() { return active_usb ? "USB drive" : "SD card"; }
 bool LiveStorageIsUSB() { return active_usb; }
+bool LiveMountCard() { return TryMountSD(); }
 
-bool LiveMountStorage() {
+bool LiveMountStorage(bool settle) {
     if (mounted) return true;
     if (prefer_usb) {
-        if (TryMountUSB()) {
-            active_usb = true;
-            mounted = true;
-            return true;
-        }
-        if (TryMountSD()) {
-            active_usb = false;
-            mounted = true;
-            return true;
-        }
+        active_usb = TryMountUSB();
+        mounted = active_usb || (settle && TryMountSD());
     } else {
-        if (TryMountSD()) {
-            active_usb = false;
-            mounted = true;
-            return true;
-        }
-        if (TryMountUSB()) {
-            active_usb = true;
-            mounted = true;
-            return true;
-        }
+        mounted = TryMountSD();
+        active_usb = !mounted && TryMountUSB();
+        mounted = mounted || active_usb;
     }
-    mounted = false;
-    return false;
+    return mounted;
 }
 
 void LiveUnmountStorage() {
@@ -391,7 +359,6 @@ void LiveUnmountStorage() {
 }
 
 void LiveInit() {
-    LiveMountStorage();
     set_thread_identity(CurrentThread);
     EntropyStart();
     if (!try_reserve(visible, 8) || !store.InitMemory()) {
@@ -403,7 +370,7 @@ void LiveInit() {
 }
 
 void LiveRefresh() {
-    LiveMountStorage();
+    LiveMountStorage(true);
     store.StartList();
 }
 
@@ -509,11 +476,11 @@ void LiveResume() {
     store.Resume();
 }
 void LiveCloseNetwork() { NetStopForLaunch(); }
-bool LiveHasSD() { return mounted; }
+bool LiveHasStorage() { return mounted; }
 
 bool LiveCheckStorage() {
     if (LiveBusy()) return false;
-    LiveMountStorage();
+    LiveMountStorage(true);
     space_known.store(false, std::memory_order_relaxed);
     return mounted && StartBackground(CheckStorage, nullptr) == 0;
 }

@@ -84,7 +84,7 @@ static void ReleaseMem2(void *data) {
 }
 
 static const char *LaunchFiles(const char *primary, const char *alternate) {
-    if (!LiveHasSD() && !LiveMountStorage()) return "No SD card or USB drive is available.";
+    if (!LiveMountStorage(true)) return "No SD card or USB drive is available.";
     void *const arena_before = SYS_GetArena2Lo();
     u32 size = 0;
     const char *path = primary;
@@ -116,7 +116,9 @@ static const char *StartRiftWii(void) {
     TryChannels(riftwii_titles, sizeof(riftwii_titles) / sizeof(*riftwii_titles));
     char path[72];
     snprintf(path, sizeof(path), "%sapps/riftwii/boot.dol", LiveStorageRoot());
-    return LaunchFiles(path, NULL);
+    // With the store on a USB drive, RiftWii can still be on the SD card.
+    const char *on_card = LiveStorageIsUSB() && LiveMountCard() ? "sd:/apps/riftwii/boot.dol" : NULL;
+    return LaunchFiles(path, on_card);
 }
 
 const char *SystemOpenApp(const char *id) {

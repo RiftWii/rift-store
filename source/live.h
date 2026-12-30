@@ -20,12 +20,16 @@ typedef struct {
     const char *message;
 } JobResult;
 
+// The store works on one device: the SD card, or a USB drive when there is no
+// card or the app itself was started from one.
 void LiveSetLaunchPath(const char *argv0);
-const char *LiveStorageRoot(void);
-const char *LiveStorageDevice(void);
-const char *LiveStorageLabel(void);
+const char *LiveStorageRoot(void);  // "sd:/" or "usb:/"
+const char *LiveStorageLabel(void); // "SD card" or "USB drive"
 bool LiveStorageIsUSB(void);
-bool LiveMountStorage(void);
+// Looks once. Without `settle`, an app started from USB does not take the SD
+// card yet: its drive may need another moment.
+bool LiveMountStorage(bool settle);
+bool LiveMountCard(void); // the SD card too, beside a USB drive
 void LiveUnmountStorage(void);
 void LiveInit(void);
 void LiveRefresh(void);
@@ -52,7 +56,7 @@ void LiveStop(void);
 void LiveResume(void);
 bool LiveBusy(void);
 void LiveCloseNetwork(void);
-bool LiveHasSD(void);
+bool LiveHasStorage(void);
 bool LiveCheckStorage(void);
 bool LiveFreeKiB(u32 *result);
 bool LiveSavePreferences(u8 flags);
