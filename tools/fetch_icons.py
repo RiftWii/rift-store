@@ -12,15 +12,15 @@ from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
 
 
-CATALOGUE = "https://riftwii.com/store/apps.json"
-HOSTS = {"riftwii.com", "riftwii.github.io"}
+CATALOGUE = "https://apps.riftwii.com/apps.json"
+HOST = "apps.riftwii.com"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 def bounded_read(url, limit):
     with urlopen(url, timeout=12) as response:
         destination = urlsplit(response.url)
-        if destination.scheme != "https" or destination.netloc not in HOSTS:
+        if destination.scheme != "https" or destination.netloc != HOST:
             raise ValueError("Unexpected download host")
         data = response.read(limit + 1)
     if len(data) > limit:
@@ -34,12 +34,12 @@ def icon_filename(app_id):
 
 def fetch_icon(app, cache):
     icon = urlsplit(app["icon"])
-    if icon.scheme != "https" or icon.netloc not in HOSTS or not icon.path.startswith("/store/icons/"):
+    if icon.scheme != "https" or icon.netloc != HOST or not icon.path.startswith("/icons/"):
         raise ValueError(f"Unexpected icon URL for {app['id']}")
     path = cache / icon_filename(app["id"])
     if path.is_file():
         return
-    url = "https://riftwii.com" + quote(icon.path, safe="/%")
+    url = f"https://{HOST}" + quote(icon.path, safe="/%")
     data = bounded_read(url, 128 * 1024)
     if not data.startswith(PNG_SIGNATURE):
         raise ValueError(f"Icon for {app['id']} is not a PNG")

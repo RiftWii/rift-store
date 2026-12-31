@@ -1,6 +1,6 @@
 # Rift Store
 
-Rift Store is a standalone Wii homebrew app. Browse the live [RiftWii catalogue](https://riftwii.com/store/apps.json), search for homebrew, and install, update, open, or remove apps on an SD card or a FAT32 USB drive.
+Rift Store is a standalone Wii homebrew app. Browse the live [RiftWii catalogue](https://apps.riftwii.com/apps.json), search for homebrew, and install, update, open, or remove apps on an SD card or a FAT32 USB drive.
 
 ![Rift Store's widescreen Games catalogue with horizontal app banners under a starry sky](docs/screenshots/catalogue.png)
 
@@ -59,7 +59,7 @@ make -j8
 make memory
 ```
 
-The build produces a Homebrew Channel folder at `build/apps/rift-store`. The build fetches a pinned [RiftWii core revision](https://github.com/KakarottoCake/Riftwii/tree/94990481c5b12b37b9a6768541f67763fe1db6ba) the first time. It can use a parent RiftWii checkout containing that revision. The catalogue and app artwork are runtime data.
+The build produces a Homebrew Channel folder at `build/apps/rift-store`. The build fetches a pinned [RiftWii core revision](https://github.com/KakarottoCake/Riftwii/tree/114fdfc7bf3781e5f0f18152989abc7ad248bdf2) the first time. It can use a parent RiftWii checkout containing that revision. The catalogue and app artwork are runtime data.
 
 `make memory` reports linked code, initialized data, and BSS. The parsed catalogue resides in MEM2 and refresh drops its scratch buffers after use. The 24 recycled RGB5A3 banner slots occupy 288 KiB. Large downloads stream through a 72 KiB receive window plus TLS state. The ZIP directory, install plan and extraction buffers are bounded separately.
 

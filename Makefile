@@ -12,7 +12,7 @@ BEARSSL := $(CORE)/build-bearssl/libbearssl.a
 CORE_C := $(CORE)/wii/online/tlsroots.c
 CORE_CPP := $(addprefix $(CORE)/,wii/core/nanduse.cpp wii/online/entropy.cpp wii/online/tls.cpp \
 	wii/online/httpmem.cpp wii/online/netsock.cpp wii/online/netconfig.cpp src/net/appcatalog.cpp \
-	src/net/http.cpp src/net/dnsquery.cpp src/data/sha256.cpp src/data/textlines.cpp src/fs/zipread.cpp \
+	src/net/http.cpp src/net/dnsquery.cpp src/data/sha256.cpp src/data/textlines.cpp src/data/timetext.cpp src/fs/zipread.cpp \
 	src/art/pngdecode.cpp src/art/themepack.cpp src/art/qrcode.cpp)
 SOURCES := source/main.c source/look.c source/draw.c source/sound.c source/system_exit.c source/dolboot.c \
 	source/remote_queue.c source/dolboot_trampoline.S source/live_backend.cpp source/store_data.cpp \
