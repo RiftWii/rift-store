@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from fetch_icons import CATALOGUE, bounded_read
 
 
-RIFTWII_REVISION = "7206f0fb269e6ed2d2d2c8527760e09462d60144"
+RIFTWII_REVISION = "114fdfc7bf3781e5f0f18152989abc7ad248bdf2"
 CATALOGUE_LIMIT = 2 * 1024 * 1024
 PARSER_FILES = (
     "include/riftwii/applist.hpp",
