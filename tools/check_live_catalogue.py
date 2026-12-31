@@ -13,11 +13,12 @@ from tempfile import TemporaryDirectory
 from fetch_icons import CATALOGUE, bounded_read
 
 
-RIFTWII_REVISION = "6d6510c1a4b5da41b8caea50a61ca154796a0ed7"
+RIFTWII_REVISION = "7206f0fb269e6ed2d2d2c8527760e09462d60144"
 CATALOGUE_LIMIT = 2 * 1024 * 1024
 PARSER_FILES = (
     "include/riftwii/applist.hpp",
     "include/riftwii/jsonreader.hpp",
+    "include/riftwii/textlines.hpp",
     "tools/app_list_check.cpp",
 )
 STORE = Path(__file__).resolve().parents[1]

@@ -9,7 +9,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 
-REVISION = "6d6510c1a4b5da41b8caea50a61ca154796a0ed7"
+REVISION = "7206f0fb269e6ed2d2d2c8527760e09462d60144"
 REPOSITORY = "https://github.com/KakarottoCake/Riftwii.git"
 FILES = (
     "Makefile.bearssl", "vendor-bearssl", "include/riftwii", "wii/core/nanduse.cpp",

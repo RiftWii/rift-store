@@ -59,7 +59,7 @@ make -j8
 make memory
 ```
 
-The build produces a Homebrew Channel folder at `build/apps/rift-store`. The build fetches a pinned [RiftWii core revision](https://github.com/KakarottoCake/Riftwii/tree/6d6510c1a4b5da41b8caea50a61ca154796a0ed7) the first time. It can use a parent RiftWii checkout containing that revision. The catalogue and app artwork are runtime data.
+The build produces a Homebrew Channel folder at `build/apps/rift-store`. The build fetches a pinned [RiftWii core revision](https://github.com/KakarottoCake/Riftwii/tree/7206f0fb269e6ed2d2d2c8527760e09462d60144) the first time. It can use a parent RiftWii checkout containing that revision. The catalogue and app artwork are runtime data.
 
 `make memory` reports linked code, initialized data, and BSS. The parsed catalogue resides in MEM2 and refresh drops its scratch buffers after use. The 24 recycled RGB5A3 banner slots occupy 288 KiB. Large downloads stream through a 72 KiB receive window plus TLS state. The ZIP directory, install plan and extraction buffers are bounded separately.
 

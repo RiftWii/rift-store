@@ -201,7 +201,10 @@ std::int32_t HttpGet(const char* url, std::uint8_t* buffer, std::uint32_t capaci
         return 1;
     }
 #endif
-    if (!NetReady(error, error_bytes)) return 0;
+    // The list is asked for by the player, so it tries the network at once.
+    // Pictures wait out the pause after a failure (HttpGetInMemory's own
+    // start), or each one would hold up the next for 20 seconds without Wi-Fi.
+    if (catalogue && !NetReady(error, error_bytes)) return 0;
     MemoryGet get;
     get.buffer = buffer;
     get.capacity = capacity;
